@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows8.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>DBCWorkbench</AssemblyName>
+    <RootNamespace>DbcWorkbench.App</RootNamespace>
+    <Title>DBC Workbench</Title>
+    <Description>Offline desktop workbench for DBC editing, comparison, validation, and maintenance.</Description>
+    <ApplicationIcon>Assets\DBCWorkbench.ico</ApplicationIcon>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbcWorkbench.Core\DbcWorkbench.Core.csproj" />
+    <ProjectReference Include="..\Upstream\EasyDbc\EasyDbc.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\DBCWorkbench.ico" />
+  </ItemGroup>
+</Project>

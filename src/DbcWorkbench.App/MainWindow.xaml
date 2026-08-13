@@ -1,0 +1,766 @@
+<Window x:Class="DbcWorkbench.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:presentation="clr-namespace:DbcWorkbench.App.Presentation"
+        Title="DBC Workbench"
+        Width="1440"
+        Height="900"
+        MinWidth="1040"
+        MinHeight="700"
+        Icon="Assets/DBCWorkbench.ico"
+        SizeChanged="Window_SizeChanged"
+        Closing="Window_Closing"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="28" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Background="#FAFAFB" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+            <Grid Margin="16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="150" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="12" Height="12" Fill="#FF5F57" Margin="0,0,8,0" />
+                    <Ellipse Width="12" Height="12" Fill="#FFBD2E" Margin="0,0,8,0" />
+                    <Ellipse Width="12" Height="12" Fill="#28C840" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="DBC Workbench" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Background="#EEF0F2" CornerRadius="4" Padding="8,3">
+                    <TextBlock Text="离线" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <Grid x:Name="WorkspaceHost" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="210" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="82" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="58" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="18,18,12,12">
+                        <Border Width="42" Height="42" Background="{StaticResource PrimaryBrush}" CornerRadius="6">
+                            <TextBlock Text="DBC" Foreground="White" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Margin="10,2,0,0">
+                            <TextBlock Text="DBC" FontWeight="Bold" FontSize="15" />
+                            <TextBlock Text="Workbench" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                    <ListBox x:Name="NavigationList"
+                             Grid.Row="1"
+                             ItemsSource="{x:Static presentation:NavigationCatalog.All}"
+                             ItemContainerStyle="{StaticResource NavigationItemStyle}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             SelectedIndex="0"
+                             SelectionChanged="NavigationList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Icon}" FontWeight="Bold" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Row="2" Margin="18,0,12,12" VerticalAlignment="Bottom">
+                        <TextBlock Text="UTF-8" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                        <TextBlock Text="不连接 CAN 硬件" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" Background="{StaticResource SurfaceBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="74" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitle" Text="DBC 编辑" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock x:Name="PageSubtitle" Text="Untitled.dbc" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="1" Margin="16">
+                    <Border x:Name="EditorPage" Style="{StaticResource SectionBorderStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="54" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="NewDocumentButton" Style="{StaticResource ToolbarButtonStyle}" Content="新建" Click="NewDocumentButton_Click" />
+                                        <Button x:Name="OpenDocumentButton" Style="{StaticResource ToolbarButtonStyle}" Content="打开" Click="OpenDocumentButton_Click" />
+                                        <Button x:Name="SaveDocumentButton" Style="{StaticResource PrimaryButtonStyle}" Content="保存 DBC" Click="SaveDocumentButton_Click" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                        <TextBlock x:Name="EditorDocumentName" Text="Untitled.dbc" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                        <TextBlock x:Name="EditorDocumentState" Text="未保存" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="MessageColumn" Width="230" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition x:Name="InspectorColumn" Width="330" />
+                                </Grid.ColumnDefinitions>
+
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="45" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,1" Padding="12,0">
+                                        <Grid>
+                                            <TextBlock Text="报文" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="MessageCountText" Text="0 条" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                    <ListBox x:Name="MessagesList"
+                                             Grid.Row="1"
+                                             BorderThickness="0,0,1,0"
+                                             BorderBrush="{StaticResource LineBrush}"
+                                             Background="White"
+                                             SelectionChanged="MessagesList_SelectionChanged">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="8,7" MinHeight="38">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding IdText}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+
+                                <Grid Grid.Column="1">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="45" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,1" Padding="12,0">
+                                        <Grid>
+                                            <TextBlock x:Name="SelectedMessageTitle" Text="未选择报文" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="SignalCountText" Text="0 个信号" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                    <DataGrid x:Name="SignalsGrid"
+                                              Grid.Row="1"
+                                              BorderThickness="0,0,1,0"
+                                              AutoGenerateColumns="False"
+                                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="信号" Binding="{Binding Name}" Width="1.5*" />
+                                            <DataGridTextColumn Header="起始位" Binding="{Binding StartBit}" Width="65" />
+                                            <DataGridTextColumn Header="位长" Binding="{Binding Length}" Width="55" />
+                                            <DataGridTextColumn Header="字节序" Binding="{Binding ByteOrder}" Width="78" />
+                                            <DataGridTextColumn Header="类型" Binding="{Binding ValueType}" Width="88" />
+                                            <DataGridTextColumn Header="Factor" Binding="{Binding Factor}" Width="78" />
+                                            <DataGridTextColumn Header="Offset" Binding="{Binding Offset}" Width="72" />
+                                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Grid>
+
+                                <TabControl Grid.Column="2" BorderThickness="0" Background="White">
+                                    <TabItem Header="新增报文">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Margin="14">
+                                                <TextBlock Text="报文名称" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="MessageNameTextBox" Text="NewMessage" Margin="0,0,0,11" />
+                                                <TextBlock Text="CAN ID（十六进制）" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="MessageIdTextBox" Text="0x100" Margin="0,0,0,11" />
+                                                <Grid Margin="0,0,0,11">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="DLC" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="MessageDlcTextBox" Text="8" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="帧格式" Style="{StaticResource FieldLabelStyle}" />
+                                                        <CheckBox x:Name="MessageExtendedCheckBox" Content="扩展帧" Height="34" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="发送节点" Style="{StaticResource FieldLabelStyle}" />
+                                                <ComboBox x:Name="MessageTransmitterComboBox" Margin="0,0,0,11" />
+                                                <TextBlock Text="注释" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="MessageCommentTextBox" Height="72" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" Margin="0,0,0,14" />
+                                                <Button x:Name="AddMessageButton" Style="{StaticResource PrimaryButtonStyle}" Content="新增报文" HorizontalAlignment="Right" Click="AddMessageButton_Click" />
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </TabItem>
+                                    <TabItem Header="新增信号">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <StackPanel Margin="14">
+                                                <TextBlock Text="信号名称" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="SignalNameTextBox" Text="NewSignal" Margin="0,0,0,11" />
+                                                <Grid Margin="0,0,0,11">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="起始位" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalStartBitTextBox" Text="0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="位长" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalLengthTextBox" Text="8" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,0,0,11">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="字节序" Style="{StaticResource FieldLabelStyle}" />
+                                                        <ComboBox x:Name="SignalByteOrderComboBox" SelectedIndex="0">
+                                                            <ComboBoxItem Content="Intel" Tag="1" />
+                                                            <ComboBoxItem Content="Motorola" Tag="0" />
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="数据类型" Style="{StaticResource FieldLabelStyle}" />
+                                                        <ComboBox x:Name="SignalValueTypeComboBox" SelectedIndex="0">
+                                                            <ComboBoxItem Content="Unsigned" />
+                                                            <ComboBoxItem Content="Signed" />
+                                                            <ComboBoxItem Content="IEEEFloat" />
+                                                            <ComboBoxItem Content="IEEEDouble" />
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,0,0,11">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="Factor" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalFactorTextBox" Text="1" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Offset" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalOffsetTextBox" Text="0" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid Margin="0,0,0,11">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="最小值" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalMinimumTextBox" Text="0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="最大值" Style="{StaticResource FieldLabelStyle}" />
+                                                        <TextBox x:Name="SignalMaximumTextBox" Text="255" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="单位" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="SignalUnitTextBox" Margin="0,0,0,11" />
+                                                <TextBlock Text="接收节点（可选择或输入逗号分隔的多个节点）" Style="{StaticResource FieldLabelStyle}" />
+                                                <ComboBox x:Name="SignalReceiverComboBox" IsEditable="True" Margin="0,0,0,11" />
+                                                <TextBlock Text="多路复用（空、M 或 m0）" Style="{StaticResource FieldLabelStyle}" />
+                                                <TextBox x:Name="SignalMultiplexingTextBox" Margin="0,0,0,14" />
+                                                <Button x:Name="AddSignalButton" Style="{StaticResource PrimaryButtonStyle}" Content="新增信号" HorizontalAlignment="Right" Click="AddSignalButton_Click" IsEnabled="False" />
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </TabItem>
+                                </TabControl>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="DecoderPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="42" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="14">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,10,0">
+                                        <TextBlock Text="CAN ID" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="DecodeIdTextBox" Text="0x120" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                                        <TextBlock Text="帧格式" Style="{StaticResource FieldLabelStyle}" />
+                                        <CheckBox x:Name="DecodeExtendedCheckBox" Content="扩展帧" Height="34" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="0,0,10,0">
+                                        <TextBlock Text="DATA" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="DecodeDataTextBox" Text="10 27 00 00 00 00 00 00" FontFamily="Cascadia Mono, Consolas" />
+                                    </StackPanel>
+                                    <Button Grid.Column="3" Style="{StaticResource ToolbarButtonStyle}" Content="打开 DBC" VerticalAlignment="Bottom" Click="OpenDecoderDbcButton_Click" />
+                                    <Button x:Name="DecodeButton" Grid.Column="4" Style="{StaticResource PrimaryButtonStyle}" Content="解码" VerticalAlignment="Bottom" Margin="0" Click="DecodeButton_Click" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <Grid>
+                                    <TextBlock x:Name="DecodeMessageSummary" Text="等待输入" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="DecodeDocumentName" Text="Untitled.dbc" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <DataGrid x:Name="DecodeResultsGrid" Grid.Row="2" AutoGenerateColumns="False" BorderThickness="0">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="信号" Binding="{Binding Name}" Width="1.5*" />
+                                    <DataGridTextColumn Header="Raw" Binding="{Binding RawText}" Width="120" />
+                                    <DataGridTextColumn Header="物理值" Binding="{Binding PhysicalValue, StringFormat=G17}" Width="160" />
+                                    <DataGridTextColumn Header="单位" Binding="{Binding Unit}" Width="110" />
+                                    <DataGridTextColumn Header="值表 / 状态" Binding="{Binding ValueDescription}" Width="*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="DiffPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="44" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="14">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="82" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="旧版 DBC" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBox x:Name="DiffBaselinePathTextBox" Grid.Column="1" Margin="0,0,8,0" />
+                                    <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Click="BrowseDiffBaselineButton_Click" />
+                                    <TextBlock Grid.Row="2" Text="新版 DBC" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBox x:Name="DiffRevisedPathTextBox" Grid.Row="2" Grid.Column="1" Margin="0,0,8,0" />
+                                    <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Click="BrowseDiffRevisedButton_Click" />
+                                    <StackPanel Grid.RowSpan="3" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Button x:Name="RunDiffButton" Style="{StaticResource PrimaryButtonStyle}" Content="开始对比" Click="RunDiffButton_Click" />
+                                        <Button x:Name="SaveDiffMarkdownButton" Style="{StaticResource ToolbarButtonStyle}" Content="导出 MD" Click="SaveDiffMarkdownButton_Click" IsEnabled="False" />
+                                        <Button x:Name="SaveDiffExcelButton" Style="{StaticResource ToolbarButtonStyle}" Content="导出 XLSX" Click="SaveDiffExcelButton_Click" Margin="0" IsEnabled="False" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <TextBlock x:Name="DiffSummaryText" Text="尚未运行对比" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            </Border>
+                            <DataGrid x:Name="DiffRowsGrid" Grid.Row="2" AutoGenerateColumns="False" BorderThickness="0">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding KindName}" Value="Added"><Setter Property="Background" Value="#EDF8F1" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding KindName}" Value="Removed"><Setter Property="Background" Value="#FFF0EF" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding KindName}" Value="Modified"><Setter Property="Background" Value="#FFF8E8" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding KindName}" Value="Renamed"><Setter Property="Background" Value="#EDF4FC" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="变化" Binding="{Binding Change}" Width="90" />
+                                    <DataGridTextColumn Header="范围" Binding="{Binding Scope}" Width="70" />
+                                    <DataGridTextColumn Header="报文" Binding="{Binding Message}" Width="1.1*" />
+                                    <DataGridTextColumn Header="信号 / 节点" Binding="{Binding Signal}" Width="1.1*" />
+                                    <DataGridTextColumn Header="字段" Binding="{Binding Field}" Width="110" />
+                                    <DataGridTextColumn Header="旧值" Binding="{Binding OldValue}" Width="1.3*" />
+                                    <DataGridTextColumn Header="新值" Binding="{Binding NewValue}" Width="1.3*" />
+                                    <DataGridTextColumn Header="破坏性" Binding="{Binding Breaking}" Width="70" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="CheckPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="64" />
+                                <RowDefinition Height="44" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="82" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="DBC 文件" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBox x:Name="CheckPathTextBox" Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Click="BrowseCheckButton_Click" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Button x:Name="RunCheckButton" Style="{StaticResource PrimaryButtonStyle}" Content="开始体检" Click="RunCheckButton_Click" />
+                                        <Button x:Name="SaveCheckReportButton" Style="{StaticResource ToolbarButtonStyle}" Content="导出报告" Click="SaveCheckReportButton_Click" Margin="0" IsEnabled="False" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <TextBlock x:Name="CheckSummaryText" Text="尚未运行体检" VerticalAlignment="Center" FontWeight="SemiBold" />
+                            </Border>
+                            <DataGrid x:Name="CheckIssuesGrid" Grid.Row="2" AutoGenerateColumns="False" BorderThickness="0">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Severity}" Value="Error"><Setter Property="Background" Value="#FFF0EF" /></DataTrigger>
+                                            <DataTrigger Binding="{Binding Severity}" Value="Warning"><Setter Property="Background" Value="#FFF8E8" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="级别" Binding="{Binding Severity}" Width="90" />
+                                    <DataGridTextColumn Header="类别" Binding="{Binding Category}" Width="110" />
+                                    <DataGridTextColumn Header="报文" Binding="{Binding MessageName}" Width="1.1*" />
+                                    <DataGridTextColumn Header="信号" Binding="{Binding SignalName}" Width="1.1*" />
+                                    <DataGridTextColumn Header="说明" Binding="{Binding Detail}" Width="2.4*" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="CgenPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="64" />
+                                <RowDefinition Height="44" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="82" />
+                                        <ColumnDefinition Width="120" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="DBC 文件" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBox x:Name="CgenPathTextBox" Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Click="BrowseCgenButton_Click" VerticalAlignment="Center" />
+                                    <CheckBox x:Name="CgenPhysicalCheckBox" Grid.Column="3" Content="物理值转换" IsChecked="True" HorizontalAlignment="Center" />
+                                    <Button x:Name="RunCgenButton" Grid.Column="4" Style="{StaticResource PrimaryButtonStyle}" Content="生成预览" Click="RunCgenButton_Click" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <Grid>
+                                    <TextBlock x:Name="CgenSummaryText" Text="尚未生成" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                    <Button x:Name="SaveCgenButton" Style="{StaticResource ToolbarButtonStyle}" Content="保存 .h" HorizontalAlignment="Right" VerticalAlignment="Center" Click="SaveCgenButton_Click" Margin="0" IsEnabled="False" />
+                                </Grid>
+                            </Border>
+                            <TextBox x:Name="CgenPreviewTextBox"
+                                     Grid.Row="2"
+                                     BorderThickness="0"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     AcceptsTab="True"
+                                     TextWrapping="NoWrap"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="12"
+                                     Background="#202327"
+                                     Foreground="#E9EDF1"
+                                     Padding="14"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto" />
+                        </Grid>
+                    </Border>
+                    <Border x:Name="ExportPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="64" />
+                                <RowDefinition Height="44" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="14,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="82" />
+                                        <ColumnDefinition Width="190" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="DBC 文件" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBox x:Name="ExportPathTextBox" Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Button Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Click="BrowseExportButton_Click" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="3" Margin="8,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="节点（留空为矩阵总览）" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="ExportNodeTextBox" />
+                                    </StackPanel>
+                                    <Button x:Name="RunExportButton" Grid.Column="4" Style="{StaticResource PrimaryButtonStyle}" Content="生成预览" Click="RunExportButton_Click" Margin="0" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,0">
+                                <Grid>
+                                    <TextBlock x:Name="ExportSummaryText" Text="尚未生成" VerticalAlignment="Center" FontWeight="SemiBold" />
+                                    <Button x:Name="SaveExportButton" Style="{StaticResource ToolbarButtonStyle}" Content="保存 Markdown" HorizontalAlignment="Right" VerticalAlignment="Center" Click="SaveExportButton_Click" Margin="0" IsEnabled="False" />
+                                </Grid>
+                            </Border>
+                            <TextBox x:Name="ExportPreviewTextBox"
+                                     Grid.Row="2"
+                                     BorderThickness="0"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     AcceptsTab="True"
+                                     TextWrapping="NoWrap"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="12"
+                                     Padding="14"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto" />
+                        </Grid>
+                    </Border>
+                    <Border x:Name="ConversionPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid Margin="16">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="文件转换不会读取、替换或保存当前 DBC 编辑器。转换完成后可明确选择在编辑器中打开生成的 DBC。"
+                                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                            <Grid Grid.Row="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" MinWidth="210" />
+                                    <ColumnDefinition Width="88" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="源 DBC" VerticalAlignment="Center" />
+                                <TextBox x:Name="ConversionDbcSourcePathTextBox" Grid.Column="1" Margin="0,0,8,0" TextChanged="ConversionPaths_TextChanged" />
+                                <Button x:Name="BrowseConversionDbcSourceButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Margin="0" Click="BrowseConversionDbcSourceButton_Click" />
+                            </Grid>
+                            <Grid Grid.Row="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" MinWidth="210" />
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="112" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="目标 Excel" VerticalAlignment="Center" />
+                                <TextBox x:Name="ConversionExcelTargetPathTextBox" Grid.Column="1" Margin="0,0,8,0" TextChanged="ConversionPaths_TextChanged" />
+                                <Button x:Name="BrowseConversionExcelTargetButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="另存为" Click="BrowseConversionExcelTargetButton_Click" />
+                                <Button x:Name="ConvertDbcToExcelButton" Grid.Column="3" Style="{StaticResource PrimaryButtonStyle}" Content="DBC 转 Excel" Margin="0" IsEnabled="False" Click="ConvertDbcToExcelButton_Click" />
+                            </Grid>
+                            <Grid Grid.Row="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="*" MinWidth="210" />
+                                    <ColumnDefinition Width="88" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="源 Excel" VerticalAlignment="Center" />
+                                <TextBox x:Name="ConversionExcelSourcePathTextBox" Grid.Column="1" Margin="0,0,8,0" TextChanged="ConversionPaths_TextChanged" />
+                                <Button x:Name="BrowseConversionExcelSourceButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Margin="0" Click="BrowseConversionExcelSourceButton_Click" />
+                            </Grid>
+                            <Grid Grid.Row="7" Margin="0,12,0,0" VerticalAlignment="Top">
+                                <Grid.RowDefinitions>
+                                     <RowDefinition Height="Auto" />
+                                     <RowDefinition Height="10" />
+                                     <RowDefinition Height="Auto" />
+                                     <RowDefinition Height="10" />
+                                     <RowDefinition Height="Auto" />
+                                     <RowDefinition Height="10" />
+                                     <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="*" MinWidth="210" />
+                                        <ColumnDefinition Width="88" />
+                                        <ColumnDefinition Width="112" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="目标 DBC" VerticalAlignment="Center" />
+                                     <TextBox x:Name="ConversionDbcTargetPathTextBox" Grid.Column="1" Margin="0,0,8,0" TextChanged="ConversionPaths_TextChanged" />
+                                    <Button x:Name="BrowseConversionDbcTargetButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="另存为" Click="BrowseConversionDbcTargetButton_Click" />
+                                     <Button x:Name="ConvertExcelToDbcButton" Grid.Column="3" Style="{StaticResource PrimaryButtonStyle}" Content="Excel 转 DBC" Margin="0" IsEnabled="False" Click="ConvertExcelToDbcButton_Click" />
+                                 </Grid>
+                                 <Grid Grid.Row="2">
+                                     <Grid.ColumnDefinitions>
+                                         <ColumnDefinition Width="110" />
+                                         <ColumnDefinition Width="*" MinWidth="210" />
+                                     </Grid.ColumnDefinitions>
+                                     <TextBlock Text="输出编码" VerticalAlignment="Center" />
+                                     <ComboBox x:Name="ConversionDbcEncodingComboBox" Grid.Column="1" DisplayMemberPath="DisplayText" />
+                                 </Grid>
+                                 <TextBlock x:Name="ConversionResultSummaryText" Grid.Row="4" Text="尚未执行转换。" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                 <Button x:Name="OpenConvertedDbcButton" Grid.Row="6" Style="{StaticResource ToolbarButtonStyle}" Content="在编辑器中打开" IsEnabled="False" HorizontalAlignment="Right" Click="OpenConvertedDbcButton_Click" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="MergePage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid Margin="16">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="42" />
+                                        <RowDefinition Height="*" MinHeight="140" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="130" MinHeight="90" />
+                                        <RowDefinition Height="44" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="文件顺序决定重复项优先级" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button x:Name="AddMergeFileButton" Content="+" Width="34" Height="34" Margin="0,0,6,0" ToolTip="添加 DBC 文件" Click="AddMergeFileButton_Click" />
+                                            <Button x:Name="RemoveMergeFileButton" Content="−" Width="34" Height="34" Margin="0,0,6,0" ToolTip="移除所选文件" Click="RemoveMergeFileButton_Click" />
+                                            <Button x:Name="MoveMergeFileUpButton" Content="↑" Width="34" Height="34" Margin="0,0,6,0" ToolTip="上移所选文件" Click="MoveMergeFileUpButton_Click" />
+                                            <Button x:Name="MoveMergeFileDownButton" Content="↓" Width="34" Height="34" Margin="0" ToolTip="下移所选文件" Click="MoveMergeFileDownButton_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <ListBox x:Name="MergeFilesList" Grid.Row="1" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                             DisplayMemberPath="FullPath" MinHeight="140" />
+                                    <Border Grid.Row="2" Background="#F5F6F7" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="12" Margin="0,10,0,8">
+                                        <TextBlock x:Name="MergeConflictSummaryText" Text="请添加至少两个 DBC 文件并分析冲突。"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </Border>
+                                    <DataGrid x:Name="MergeConflictsGrid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True"
+                                              CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
+                                              BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,0,8"
+                                              HorizontalScrollBarVisibility="Auto">
+                                        <DataGrid.CellStyle>
+                                            <Style TargetType="DataGridCell">
+                                                <Setter Property="ToolTip" Value="{Binding RelativeSource={RelativeSource Self}, Path=Content.Text}" />
+                                            </Style>
+                                        </DataGrid.CellStyle>
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="56" />
+                                            <DataGridTextColumn Header="类型" Binding="{Binding Type}" Width="84" />
+                                            <DataGridTextColumn Header="冲突对象" Binding="{Binding Identity}" Width="1.1*" MinWidth="105" />
+                                            <DataGridTextColumn Header="优先保留" Binding="{Binding FirstSource}" Width="1.4*" MinWidth="140" />
+                                            <DataGridTextColumn Header="冲突来源" Binding="{Binding ConflictingSource}" Width="1.4*" MinWidth="140" />
+                                            <DataGridTextColumn Header="说明" Binding="{Binding Detail}" Width="2*" MinWidth="154" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="AnalyzeMergeButton" Style="{StaticResource ToolbarButtonStyle}" Content="分析冲突" Click="AnalyzeMergeButton_Click" />
+                                        <Button x:Name="RunMergeButton" Style="{StaticResource PrimaryButtonStyle}" Content="确认并合并" Margin="0" IsEnabled="False" Click="RunMergeButton_Click" />
+                                    </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="EncodingPage" Style="{StaticResource SectionBorderStyle}" Visibility="Collapsed">
+                        <Grid Margin="16">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="12" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="读取源 DBC，在不改变报文、信号和位定义的前提下另存为目标字符编码；目标路径必须与源文件不同。"
+                                               Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                    <Grid Grid.Row="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" MinWidth="260" />
+                                            <ColumnDefinition Width="88" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="源 DBC" VerticalAlignment="Center" />
+                                        <TextBox x:Name="EncodingSourcePathTextBox" Grid.Column="1" Margin="0,0,8,0" />
+                                        <Button x:Name="BrowseEncodingSourceButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="浏览" Margin="0" Click="BrowseEncodingSourceButton_Click" />
+                                    </Grid>
+                                    <Grid Grid.Row="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="*" MinWidth="260" />
+                                            <ColumnDefinition Width="88" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="目标 DBC" VerticalAlignment="Center" />
+                                        <TextBox x:Name="EncodingTargetPathTextBox" Grid.Column="1" Margin="0,0,8,0" />
+                                        <Button x:Name="BrowseEncodingTargetButton" Grid.Column="2" Style="{StaticResource ToolbarButtonStyle}" Content="另存为" Margin="0" Click="BrowseEncodingTargetButton_Click" />
+                                    </Grid>
+                                    <Grid Grid.Row="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="110" />
+                                            <ColumnDefinition Width="280" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="112" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="目标编码" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="EncodingTargetComboBox" Grid.Column="1" DisplayMemberPath="DisplayText" SelectedValuePath="Value">
+                                            <ComboBox.ItemContainerStyle>
+                                                <Style TargetType="ComboBoxItem">
+                                                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                                                    <Setter Property="ToolTip" Value="{Binding UnsupportedReason}" />
+                                                </Style>
+                                            </ComboBox.ItemContainerStyle>
+                                        </ComboBox>
+                                        <Button x:Name="RunEncodingConversionButton" Grid.Column="3" Style="{StaticResource PrimaryButtonStyle}" Content="开始转换" Margin="0" Click="RunEncodingConversionButton_Click" />
+                                    </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#FAFAFB" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
+            <Grid Margin="12,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource SuccessBrush}" VerticalAlignment="Center" />
+                <TextBlock x:Name="StatusText" Grid.Column="1" Text="就绪" Foreground="{StaticResource MutedBrush}" Margin="8,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text=".NET 8 · 离线模式" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" FontSize="11" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

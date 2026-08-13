@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>DbcWorkbench.Cli</AssemblyName>
+    <RootNamespace>DbcWorkbench.Cli</RootNamespace>
+    <Title>DBC Workbench CLI</Title>
+    <Description>Command-line interface for offline DBC Workbench operations.</Description>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbcWorkbench.Core\DbcWorkbench.Core.csproj" />
+    <ProjectReference Include="..\Upstream\EasyDbc\EasyDbc.csproj" />
+  </ItemGroup>
+</Project>

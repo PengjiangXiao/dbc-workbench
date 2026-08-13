@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0414;CS0649</NoWarn>
+    <OutputType>Library</OutputType>
+    <AssemblyName>EasyDbc</AssemblyName>
+    <RootNamespace>EasyDbc</RootNamespace>
+    <Product>EasyDbc</Product>
+    <Company>Wu Qi</Company>
+    <Copyright>Copyright (c) 2021 Wu Qi</Copyright>
+    <Description>Vendored EasyDbc core used by DBC Workbench.</Description>
+    <Version>1.0.10</Version>
+    <FileVersion>1.0.10.0</FileVersion>
+    <AssemblyVersion>1.0.10.0</AssemblyVersion>
+    <InformationalVersion>1.0.10</InformationalVersion>
+    <RepositoryUrl>https://github.com/ArchieWoo/EasyDbc</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="EasyUDE" Version="1.0.0" />
+    <PackageReference Include="NPOI" Version="2.7.3" />
+  </ItemGroup>
+</Project>

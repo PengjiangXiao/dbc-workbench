@@ -1,0 +1,1509 @@
+﻿using System.Text.RegularExpressions;
+using System.Globalization;
+using EasyDbc.Contracts;
+using EasyDbc.Generators;
+using EasyDbc.Models;
+using EasyDbc.Observers;
+using NPOI.HSSF.UserModel;
+using NPOI.SS.UserModel;
+using NPOI.XSSF.UserModel;
+
+namespace EasyDbc.Parsers
+{
+    public class ExcelParser : IExcelParser
+    {
+        // Normal protocol
+        private const string GenMsgSendType = "GenMsgSendType";
+        private const string VFrameFormat = "VFrameFormat";
+        private const string GenSigStartValue = "GenSigStartValue";
+        private const string GenMsgStartDelayTime = "GenMsgStartDelayTime";
+        private const string GenMsgDelayTime = "GenMsgDelayTime";
+        private const string GenMsgCycleTime = "GenMsgCycleTime";
+        private const string BusType = "BusType";
+        //Used for j1939
+        private const string ProtocolType = "ProtocolType";
+        private const string NmStationAddress = "NmStationAddress";
+        //1939 - 81 CA
+        private const string NmJ1939IndustryGroup = "NmJ1939IndustryGroup";
+        private const string NmJ1939System = "NmJ1939System";
+        private const string NmJ1939SystemInstance = "NmJ1939SystemInstance";
+        private const string NmJ1939Function = "NmJ1939Function";
+        private const string NmJ1939FunctionInstance = "NmJ1939FunctionInstance";
+        private const string NmJ1939ECUInstance = "NmJ1939ECUInstance";
+        private const string NmJ1939ManufacturerCode = "NmJ1939ManufacturerCode";
+        private const string NmJ1939IdentityNumber = "NmJ1939IdentityNumber";
+
+        private string[,] table;
+        private int table_row_count = 0;
+        private int table_column_count = 0;
+        private IDictionary<string, ExcelColumnConfigModel> columnMapping = new Dictionary<string, ExcelColumnConfigModel>();
+        private int _nodeStartIndex = 0;
+        private DbcBuilder _dbcBuilder;
+        private IParseFailureObserver m_observer;
+        private DbcProtocolType _protocolType = DbcProtocolType.CAN;
+        private int _messageRowStartOffset = 1;
+        private int _nodeRowIndex = 0;
+        public bool ParseSignalGroupColumns { get; set; } = true;
+        private static readonly (DictionaryColumnKey Key, string Header)[] OptionalSignalColumns =
+        {
+            (DictionaryColumnKey.Multiplexing, "Multiplexing"),
+            (DictionaryColumnKey.MultiplexRanges, "Multiplex\r\nRanges"),
+            (DictionaryColumnKey.SignalGroups, "Signal\r\nGroups"),
+        };
+        public ExcelParser() : this(new SilentFailureObserver())
+        {
+        }
+        public ExcelParser(IParseFailureObserver observer)
+        {
+            m_observer = observer ?? throw new ArgumentNullException(nameof(observer));
+            _dbcBuilder = new DbcBuilder(m_observer);
+            GenDefaultDictionary();
+        }
+        public ExcelParser(IDictionary<DictionaryColumnKey, ExcelColumnConfigModel> excelTitleDictionary, int nodeStartColumnIndex)
+            : this(new SilentFailureObserver())
+        {
+            columnMapping.Clear();
+            foreach (var key in excelTitleDictionary.Keys)
+            {
+                if (excelTitleDictionary.TryGetValue(key, out ExcelColumnConfigModel model))
+                {
+                    AddColumn(key.ToString(), model.Header);
+                    UpdateColumnConfigWithIndex(key.ToString(), model.ColumnIndex);
+                }
+            }
+            SetNodeStartIndex(nodeStartColumnIndex);
+        }
+        public ExcelParser(IDictionary<DictionaryColumnKey, ExcelColumnConfigModel> excelTitleDictionary, string nodeStartColumnName)
+            : this(new SilentFailureObserver())
+        {
+            columnMapping.Clear();
+            foreach (var key in excelTitleDictionary.Keys)
+            {
+                if (excelTitleDictionary.TryGetValue(key, out ExcelColumnConfigModel model))
+                {
+                    AddColumn(key.ToString(), model.Header);
+                    UpdateColumnConfigWithIndex(key.ToString(), model.ColumnIndex);
+                }
+            }
+            SetNodeStartIndex(nodeStartColumnName);
+        }
+        public void GenDefaultDictionary()
+        {
+            columnMapping.Clear();
+            AddColumn(nameof(DictionaryColumnKey.MessageName), "Message\r\nName");
+            AddColumn(nameof(DictionaryColumnKey.FrameFormat), "Frame\r\nFormat");
+            AddColumn(nameof(DictionaryColumnKey.ID), "Message\r\nID");
+            AddColumn(nameof(DictionaryColumnKey.MessageSendType), "Message\r\nSend Type");
+            AddColumn(nameof(DictionaryColumnKey.CycleTime), "Cycle\r\nTime");
+            AddColumn(nameof(DictionaryColumnKey.DataLength), "Data\r\nLength");
+            AddColumn(nameof(DictionaryColumnKey.SignalName), "Signal\r\nName");
+            AddColumn(nameof(DictionaryColumnKey.Description), "Description");
+            AddColumn(nameof(DictionaryColumnKey.ByteOrder), "Byte\r\nOrder");
+            AddColumn(nameof(DictionaryColumnKey.StartBit), "Start\r\nBit");
+            AddColumn(nameof(DictionaryColumnKey.BitLength), "Bit\r\nLength");
+            AddColumn(nameof(DictionaryColumnKey.DataType), "Sign");
+            AddColumn(nameof(DictionaryColumnKey.Factor), "Factor");
+            AddColumn(nameof(DictionaryColumnKey.Offset), "Offset");
+            AddColumn(nameof(DictionaryColumnKey.MinimumPhysical), "Minimum\r\nPhysical");
+            AddColumn(nameof(DictionaryColumnKey.MaximumPhysical), "Maximum\r\nPhysical");
+            AddColumn(nameof(DictionaryColumnKey.InitialValue), "Default\r\nValue");
+            AddColumn(nameof(DictionaryColumnKey.Unit), "Unit");
+            AddColumn(nameof(DictionaryColumnKey.ValueTable), "Value\r\nTable");
+            _nodeStartIndex = columnMapping.Count;
+        }
+
+        public void AddColumn(string columnKey, string Header = "", double columnWidth = 0, bool visible = true)
+        {
+            if (!columnMapping.ContainsKey(columnKey))
+            {
+                columnMapping.Add(columnKey, new ExcelColumnConfigModel()
+                {
+                    Header = string.IsNullOrEmpty(Header) ? columnKey : Header,
+                    IsVisible = visible,
+                    ColumnIndex = columnMapping.Count,
+                    ColumnWidth = columnWidth
+                });
+            }
+        }
+        public UpdateColumnConfigState UpdateColumnConfig(DictionaryColumnKey columnKey, int? columnIndex = null, string header = null)
+        {
+            if (!columnMapping.ContainsKey(columnKey.ToString()))
+            {
+                return UpdateColumnConfigState.ColumnKeyNotExists;
+            }
+            if (!columnIndex.HasValue)
+            {
+                return UpdateColumnConfigState.ColumnIndexError;
+            }
+            if (string.IsNullOrEmpty(header))
+            {
+                return UpdateColumnConfigState.HeaderError;
+            }
+            var columnConfig = columnMapping[columnKey.ToString()];
+            columnConfig.ColumnIndex = columnIndex.Value;
+            columnConfig.Header = header;
+            return UpdateColumnConfigState.Success;
+        }
+        public UpdateColumnConfigState UpdateColumnConfig(string columnKey, int? columnIndex = null, string header = null)
+        {
+            if (!columnMapping.ContainsKey(columnKey))
+            {
+                return UpdateColumnConfigState.ColumnKeyNotExists;
+            }
+            if (!columnIndex.HasValue)
+            {
+                return UpdateColumnConfigState.ColumnIndexError;
+            }
+            if (string.IsNullOrEmpty(header))
+            {
+                return UpdateColumnConfigState.HeaderError;
+            }
+            var columnConfig = columnMapping[columnKey];
+
+            columnConfig.ColumnIndex = columnIndex.Value;
+            columnConfig.Header = header;
+            return UpdateColumnConfigState.Success;
+        }
+        public UpdateColumnConfigState UpdateColumnConfigWithIndex(DictionaryColumnKey columnKey, int columnIndex)
+        {
+            if (!columnMapping.ContainsKey(columnKey.ToString()))
+            {
+                return UpdateColumnConfigState.ColumnKeyNotExists;
+            }
+            var columnConfig = columnMapping[columnKey.ToString()];
+            columnConfig.ColumnIndex = columnIndex;
+            return UpdateColumnConfigState.Success;
+        }
+        public UpdateColumnConfigState UpdateColumnConfigWithIndex(string columnKey, int columnIndex)
+        {
+            if (!columnMapping.ContainsKey(columnKey))
+            {
+                return UpdateColumnConfigState.ColumnKeyNotExists;
+            }
+            var columnConfig = columnMapping[columnKey];
+            columnConfig.ColumnIndex = columnIndex;
+            return UpdateColumnConfigState.Success;
+        }
+        public UpdateColumnConfigState UpdateColumnConfigWithName(DictionaryColumnKey columnKey, string columnIndexName)
+        {
+            if (!columnMapping.ContainsKey(columnKey.ToString()))
+            {
+                return UpdateColumnConfigState.ColumnKeyNotExists;
+            }
+            var columnConfig = columnMapping[columnKey.ToString()];
+            columnConfig.ColumnIndex = convertColumnIndexWithColumnName(columnIndexName);
+            return UpdateColumnConfigState.Success;
+        }
+
+        public UpdateColumnConfigState UpdateColumnConfigWithName(string columnKey, string columnIndexName)
+        {
+            throw new NotImplementedException();
+        }
+
+        private void AddNodeDictionary()
+        {
+            for (int i = _nodeStartIndex; i < table_column_count; i++)
+            {
+                if (!string.IsNullOrEmpty(table[_nodeRowIndex, i]))
+                {
+                    AddColumn(table[_nodeRowIndex, i], table[_nodeRowIndex, i]);
+                }
+            }
+        }
+        public ExcelParserState ParseFirstSheetFromPath(string path, out Dbc dbc, DbcOrderBy dbcOrderBy = DbcOrderBy.Name)
+        {
+            dbc = null;
+            string extension = Path.GetExtension(path);
+            IWorkbook workbook;
+            ExcelParserState result = ExcelParserState.Success;
+            try
+            {
+                ExcelParserState workbookState = createWorkbookFromPath(path, out workbook);
+                if (workbookState != ExcelParserState.Success)
+                {
+                    return workbookState;
+                }
+                // 读取Excel内容的逻辑
+                ISheet sheet = workbook.GetSheetAt(0);
+                if (sheet == null)
+                {
+                    return ExcelParserState.ReadNullError;
+                }
+                if ((result = createWorkingTable(sheet, out table)) != ExcelParserState.Success)
+                {
+                    return result;
+                }
+                if (ParseSignalGroupColumns)
+                {
+                    if (!DetectOptionalSignalColumns())
+                    {
+                        return ExcelParserState.FormatError;
+                    }
+                }
+                AddNodeDictionary();
+                //Paser to Dbc file
+                ParseNodesFromTable();
+                ParseMessageFromTable();
+                dbc = _dbcBuilder.Build(dbcOrderBy);
+                // 假设解析成功，返回Success状态
+                return ExcelParserState.Success;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ExcelParserState.PathError;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (IOException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (Exception ex)
+            {
+                return ExcelParserState.UnknownError;
+            }
+        }
+        public ExcelParserState ParseSheetNameFromPath(string path, string sheetName, out Dbc dbc, DbcOrderBy dbcOrderBy = DbcOrderBy.Name)
+        {
+            dbc = null;
+            string extension = Path.GetExtension(path);
+            IWorkbook workbook;
+            ExcelParserState result = ExcelParserState.Success;
+            try
+            {
+                ExcelParserState workbookState = createWorkbookFromPath(path, out workbook);
+                if (workbookState != ExcelParserState.Success)
+                {
+                    return workbookState;
+                }
+                // 读取Excel内容的逻辑
+                ISheet sheet = workbook.GetSheet(sheetName);
+                if (sheet == null)
+                {
+                    return ExcelParserState.ReadNullError;
+                }
+                if ((result = createWorkingTable(sheet, out table)) != ExcelParserState.Success)
+                {
+                    return result;
+                }
+                if (ParseSignalGroupColumns)
+                {
+                    if (!DetectOptionalSignalColumns())
+                    {
+                        return ExcelParserState.FormatError;
+                    }
+                }
+                AddNodeDictionary();
+                //Paser to Dbc file
+                ParseNodesFromTable();
+                ParseMessageFromTable();
+                dbc = _dbcBuilder.Build(dbcOrderBy);
+
+                // 假设解析成功，返回Success状态
+                return ExcelParserState.Success;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ExcelParserState.PathError;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (IOException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (Exception)
+            {
+                return ExcelParserState.UnknownError;
+            }
+        }
+        public ExcelParserState ParseSheetIndexFromPath(string path, int sheetIndex, out Dbc dbc, DbcOrderBy dbcOrderBy = DbcOrderBy.Name)
+        {
+            dbc = null;
+            string extension = Path.GetExtension(path);
+            IWorkbook workbook;
+            ExcelParserState result = ExcelParserState.Success;
+            try
+            {
+                ExcelParserState workbookState = createWorkbookFromPath(path, out workbook);
+                if (workbookState != ExcelParserState.Success)
+                {
+                    return workbookState;
+                }
+                // 读取Excel内容的逻辑
+                ISheet sheet = workbook.GetSheetAt(sheetIndex);
+                if (sheet == null)
+                {
+                    return ExcelParserState.ReadNullError;
+                }
+                if ((result = createWorkingTable(sheet, out table)) != ExcelParserState.Success)
+                {
+                    return result;
+                }
+                if (ParseSignalGroupColumns)
+                {
+                    if (!DetectOptionalSignalColumns())
+                    {
+                        return ExcelParserState.FormatError;
+                    }
+                }
+                AddNodeDictionary();
+                //Paser to Dbc file
+                ParseNodesFromTable();
+                ParseMessageFromTable();
+                dbc = _dbcBuilder.Build(dbcOrderBy);
+                // 假设解析成功，返回Success状态
+                return ExcelParserState.Success;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ExcelParserState.PathError;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (IOException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (Exception)
+            {
+                return ExcelParserState.UnknownError;
+            }
+        }
+        private ExcelParserState createWorkbookFromPath(string path, out IWorkbook workbook)
+        {
+            workbook = null;
+            string extension = Path.GetExtension(path);
+            try
+            {
+                using (FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (extension.Equals(".xls", StringComparison.OrdinalIgnoreCase))
+                    {
+                        workbook = new HSSFWorkbook(file);
+                        return ExcelParserState.Success;
+                    }
+                    else if (extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+                    {
+                        workbook = new XSSFWorkbook(file);
+                        return ExcelParserState.Success;
+                    }
+                    else
+                    {
+                        return ExcelParserState.FormatError;
+                    }
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ExcelParserState.PathError;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (IOException)
+            {
+                return ExcelParserState.ReadPermissionError;
+            }
+            catch (Exception)
+            {
+                return ExcelParserState.UnknownError;
+            }
+            return ExcelParserState.UnknownError;
+        }
+        private ExcelParserState createWorkingTable(ISheet sheet, out string[,] table)
+        {
+            table = null;
+            if (sheet == null)
+            {
+                return ExcelParserState.ReadNullError;
+            }
+            initSheetTable(sheet);
+            for (int row = 0; row <= sheet.LastRowNum; row++)
+            {
+                IRow currentRow = sheet.GetRow(row);
+                if (currentRow != null)
+                {
+                    for (int col = 0; col < table_column_count; col++)
+                    {
+                        ICell cell = currentRow.GetCell(col);
+                        if (cell != null)
+                        {
+                            table[row, col] = cell.ToString();
+                        }
+                    }
+                }
+            }
+            FilterEmptyRows(ref table);
+            
+            return ExcelParserState.Success;
+        }
+
+        private void FilterEmptyRows(ref string[,] table)
+        {
+            if (table == null || table.GetLength(0) == 0 || table.GetLength(1) == 0)
+            {
+
+                return;
+            }
+
+            int rowCount = table.GetLength(0);
+            int colCount = table.GetLength(1);
+
+
+            var validRows = new List<string[]>();
+
+            for (int row = 0; row < rowCount; row++)
+            {
+                bool isValidRow = false;
+                var rowData = new string[colCount];
+
+                for (int col = 0; col < colCount; col++)
+                {
+                    string cellValue = table[row, col] ?? string.Empty;
+
+                    rowData[col] = cellValue;
+
+
+                    if (!string.IsNullOrWhiteSpace(cellValue))
+                    {
+                        isValidRow = true;
+                    }
+                }
+
+                if (isValidRow)
+                {
+                    validRows.Add(rowData);
+                }
+            }
+
+            if (validRows.Count == 0)
+            {
+                table = new string[0, 0];
+                return;
+            }
+
+            int newRowCount = validRows.Count;
+            var filteredTable = new string[newRowCount, colCount];
+
+            for (int i = 0; i < newRowCount; i++)
+            {
+                for (int j = 0; j < colCount; j++)
+                {
+                    filteredTable[i, j] = validRows[i][j];
+                }
+            }        
+            table = filteredTable;
+            table_row_count = table.GetLength(0);
+        }
+        private void initSheetTable(ISheet sheet)
+        {
+            table_row_count = sheet.LastRowNum + 1;
+            table_column_count = sheet.GetRow(0).LastCellNum > sheet.GetRow(_nodeRowIndex).LastCellNum ? sheet.GetRow(0).LastCellNum : sheet.GetRow(_nodeRowIndex).LastCellNum;
+            table = new string[table_row_count, table_column_count];
+        }
+        public void SetNodeStartIndex(int nodeStartIndex)
+        {
+            _nodeStartIndex = nodeStartIndex;
+        }
+
+        public void SetNodeStartIndex(string excelColoumnName)
+        {
+            _nodeStartIndex = convertColumnIndexWithColumnName(excelColoumnName);
+        }
+        private int convertColumnIndexWithColumnName(string columnName)
+        {
+            int retVal = 0;
+            columnName = Regex.Replace(columnName.ToUpper().Trim(), "[^A-Z]", "");
+            for (int i = 0; i < columnName.Length; i++)
+            {
+                retVal *= 26;
+                retVal += (columnName[i] - 'A' + 1);
+            }
+            retVal--; // Convert to zero-based index
+            return retVal;
+        }
+        private string convertIndexToColumnName(int index)
+        {
+            if (index < 0)
+                return string.Empty;
+
+            string columnName = string.Empty;
+
+            while (index >= 0)
+            {
+                int remainder = index % 26;
+                columnName = (char)('A' + remainder) + columnName;
+                index = index / 26 - 1;
+            }
+            return columnName;
+        }
+        public int GetNodeStartIndex()
+        {
+            return _nodeStartIndex;
+        }
+
+        private bool DetectOptionalSignalColumns()
+        {
+            if (table == null || table_row_count == 0)
+            {
+                return true;
+            }
+
+            var nextNodeStartIndex = _nodeStartIndex;
+            foreach (var optionalColumn in OptionalSignalColumns)
+            {
+                if (nextNodeStartIndex >= table_column_count)
+                {
+                    break;
+                }
+
+                var header = table[_nodeRowIndex, nextNodeStartIndex];
+                if (HeadersMatch(header, optionalColumn.Header))
+                {
+                    AddColumn(optionalColumn.Key.ToString(), optionalColumn.Header);
+                    UpdateColumnConfigWithIndex(optionalColumn.Key, nextNodeStartIndex);
+                    nextNodeStartIndex++;
+                }
+            }
+
+            _nodeStartIndex = nextNodeStartIndex;
+            if (_nodeStartIndex < table_column_count &&
+                OptionalSignalColumns.Any(column => HeadersMatch(table[_nodeRowIndex, _nodeStartIndex], column.Header)))
+            {
+                m_observer.CurrentLine = _nodeRowIndex + 1;
+                m_observer.UnknownLine();
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool HeadersMatch(string actualHeader, string expectedHeader)
+        {
+            return string.Equals(NormalizeHeader(actualHeader), NormalizeHeader(expectedHeader), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string NormalizeHeader(string header)
+        {
+            return string.IsNullOrWhiteSpace(header)
+                ? string.Empty
+                : Regex.Replace(header, @"\s+", string.Empty);
+        }
+
+        private void ParseNodesFromTable()
+        {
+            try
+            {
+                for (int col = _nodeStartIndex; col < table_column_count; col++)
+                {
+                    string nodeName = table[0, col];
+                    if (!string.IsNullOrEmpty(nodeName))
+                    {
+                        var node = new Node
+                        {
+                            Name = nodeName,
+                        };
+                        _dbcBuilder.AddNode(node);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Write(ex.Message.ToString());
+            }
+            return;
+        }
+        private void ParseMessageFromTable()
+        {
+            bool messageParsingResult = false;
+            bool signalParsingResult = false;
+            Message currentMessage = null;
+            AddCustomProperty();
+            for (int row = _messageRowStartOffset; row < table_row_count; row++)
+            {
+                if (isMessageHeaderLine(row))
+                {
+                    messageParsingResult |= parsing_MessageTransmitter(row, out string transmitter);
+                    messageParsingResult |= parsing_MessageId(table[row, columnMapping[DictionaryColumnKey.ID.ToString()].ColumnIndex], out uint id);
+                    messageParsingResult |= parsing_MsgSendType(table[row, columnMapping[DictionaryColumnKey.MessageSendType.ToString()].ColumnIndex], out string messageSendType);
+                    messageParsingResult |= parsing_FrameFormat(table[row, columnMapping[DictionaryColumnKey.FrameFormat.ToString()].ColumnIndex], out string parsedFrameFormat);
+                    bool isExtId = parsedFrameFormat is "ExtendedCAN" or "ExtendedCAN_FD" or "J1939PG";
+                    messageParsingResult |= parsing_MessageCycleTime(table[row, columnMapping[DictionaryColumnKey.CycleTime.ToString()].ColumnIndex], out uint messageCycleTime);
+                    var message = new Message
+                    {
+                        Name = table[row, columnMapping[DictionaryColumnKey.MessageName.ToString()].ColumnIndex].Trim().Replace(" ",""),
+                        ID = id,
+                        Transmitter = transmitter,
+                        Comment = table[row, columnMapping[DictionaryColumnKey.Description.ToString()].ColumnIndex],
+                        DLC = Convert.ToByte(table[row, columnMapping[DictionaryColumnKey.DataLength.ToString()].ColumnIndex]),
+                        IsExtID = isExtId,
+                    };
+                    if (messageParsingResult)
+                    {
+                        currentMessage = message;
+                        _dbcBuilder.AddMessage(message);
+                        _dbcBuilder.AddMessageCustomProperty(GenMsgSendType, id, messageSendType, false);
+                        _dbcBuilder.AddMessageCustomProperty(VFrameFormat, id, parsedFrameFormat, false);
+                        _dbcBuilder.AddMessageCustomProperty(GenMsgCycleTime, id, messageCycleTime.ToString(), true);
+                        _dbcBuilder.AddMessageCustomProperty(GenMsgStartDelayTime, id, "0", true);
+                        _dbcBuilder.AddMessageCustomProperty(GenMsgDelayTime, id, "0", true);
+                    }
+                }
+                else
+                {
+
+                    signalParsingResult |= parsing_SignalName(table[row, columnMapping[DictionaryColumnKey.SignalName.ToString()].ColumnIndex], out string name);
+
+                    signalParsingResult |= parsing_ByteOrder(table[row, columnMapping[DictionaryColumnKey.ByteOrder.ToString()].ColumnIndex], out byte byteOrder);
+                    signalParsingResult |= parsing_StartBit(table[row, columnMapping[DictionaryColumnKey.StartBit.ToString()].ColumnIndex], out ushort startBit);
+                    signalParsingResult |= parsing_SignalLength(table[row, columnMapping[DictionaryColumnKey.BitLength.ToString()].ColumnIndex], out ushort length);
+                    signalParsingResult |= parsing_SignalValueType(table[row, columnMapping[DictionaryColumnKey.DataType.ToString()].ColumnIndex], out DbcValueType valueType);
+                    signalParsingResult |= parsing_Factor(table[row, columnMapping[DictionaryColumnKey.Factor.ToString()].ColumnIndex], out double factor);
+                    signalParsingResult |= parsing_Offset(table[row, columnMapping[DictionaryColumnKey.Offset.ToString()].ColumnIndex], out double offset);
+                    //Non - mandatory parsing content
+                    parsing_Description(table[row, columnMapping[DictionaryColumnKey.Description.ToString()].ColumnIndex], out string comment);
+                    parsing_MinimumPhysical(table[row, columnMapping[DictionaryColumnKey.MinimumPhysical.ToString()].ColumnIndex], out double minimumPhysical);
+                    parsing_MaximumPhysical(table[row, columnMapping[DictionaryColumnKey.MaximumPhysical.ToString()].ColumnIndex], out double maximumPhysical);
+                    parsing_initialValue(table[row, columnMapping[DictionaryColumnKey.InitialValue.ToString()].ColumnIndex], out double initialValue);
+                    parsing_SignalUnit(table[row, columnMapping[DictionaryColumnKey.Unit.ToString()].ColumnIndex], out string unit);
+                    parsing_ValueTableMap(table[row, columnMapping[DictionaryColumnKey.ValueTable.ToString()].ColumnIndex], out IReadOnlyDictionary<int, string> valueTableMap);
+                    parsing_SignalReceiver(row, out string[] reveiver);
+                    string multiplexing = string.Empty;
+                    List<SignalMultiplexRange> multiplexRanges = new List<SignalMultiplexRange>();
+                    if (ParseSignalGroupColumns)
+                    {
+                        parsing_Multiplexing(ReadOptionalCell(row, DictionaryColumnKey.Multiplexing), out multiplexing);
+                        parsing_MultiplexRanges(ReadOptionalCell(row, DictionaryColumnKey.MultiplexRanges), out multiplexRanges);
+                    }
+                    if (signalParsingResult)
+                    {
+                        var signal = new Signal()
+                        {
+                            Name = name,
+                            Comment = comment,
+                            ByteOrder = byteOrder,
+                            StartBit = startBit,
+                            Length = length,
+                            ValueType = valueType,
+                            Factor = factor,
+                            Offset = offset,
+                            Minimum = minimumPhysical,
+                            Maximum = maximumPhysical,
+                            Unit = unit,
+                            ValueTableMap = valueTableMap,
+                            Receiver = reveiver,
+                            Multiplexing = multiplexing,
+                            MultiplexRanges = multiplexRanges,
+                        };
+                        _dbcBuilder.AddSignal(signal);
+                        if (!string.IsNullOrWhiteSpace(table[row, columnMapping[DictionaryColumnKey.InitialValue.ToString()].ColumnIndex]))
+                        {
+                            double rawInitialValue = factor == 0
+                                ? 0
+                                : (initialValue - offset) / factor;
+                            if (factor != 0 || initialValue == offset)
+                            {
+                                _dbcBuilder.AddSignalCustomProperty(
+                                    GenSigStartValue,
+                                    currentMessage!.ID,
+                                    name,
+                                    rawInitialValue.ToString(CultureInfo.InvariantCulture),
+                                    true);
+                            }
+                        }
+                        if (ParseSignalGroupColumns)
+                        {
+                            AddSignalToGroups(currentMessage!, name, ReadOptionalCell(row, DictionaryColumnKey.SignalGroups));
+                        }
+                    }
+
+                }
+            }
+            return;
+        }
+
+        private string ReadOptionalCell(int row, DictionaryColumnKey columnKey)
+        {
+            if (columnMapping.TryGetValue(columnKey.ToString(), out ExcelColumnConfigModel column) == false)
+            {
+                return string.Empty;
+            }
+
+            if (row < 0 || row >= table_row_count || column.ColumnIndex < 0 || column.ColumnIndex >= table_column_count)
+            {
+                return string.Empty;
+            }
+
+            return table[row, column.ColumnIndex] ?? string.Empty;
+        }
+
+        private static bool parsing_Multiplexing(string originalString, out string multiplexing)
+        {
+            multiplexing = string.IsNullOrWhiteSpace(originalString) ? string.Empty : originalString.Trim();
+            return !string.IsNullOrWhiteSpace(multiplexing);
+        }
+
+        private static bool parsing_MultiplexRanges(string originalString, out List<SignalMultiplexRange> multiplexRanges)
+        {
+            multiplexRanges = new List<SignalMultiplexRange>();
+            if (string.IsNullOrWhiteSpace(originalString))
+            {
+                return false;
+            }
+
+            var entries = originalString.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var entry in entries)
+            {
+                var parts = entry.Split(new[] { ':' }, 2);
+                if (parts.Length != 2)
+                {
+                    continue;
+                }
+
+                var ranges = new List<MultiplexRange>();
+                foreach (var rangeText in parts[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var bounds = rangeText.Trim().Split(new[] { '-' }, 2);
+                    if (bounds.Length == 2 &&
+                        int.TryParse(bounds[0].Trim(), out var from) &&
+                        int.TryParse(bounds[1].Trim(), out var to))
+                    {
+                        ranges.Add(new MultiplexRange(from, to));
+                    }
+                }
+
+                if (ranges.Count > 0)
+                {
+                    multiplexRanges.Add(new SignalMultiplexRange(parts[0].Trim(), ranges));
+                }
+            }
+
+            return multiplexRanges.Count > 0;
+        }
+
+        private static void AddSignalToGroups(Message message, string signalName, string groupText)
+        {
+            if (message == null || string.IsNullOrWhiteSpace(signalName) || string.IsNullOrWhiteSpace(groupText))
+            {
+                return;
+            }
+
+            var groups = groupText.Split(new[] { ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var group in groups)
+            {
+                var groupName = group.Trim();
+                var repetitions = 1;
+                var match = Regex.Match(groupName, @"^(?<Name>[\w]+)\((?<Repetitions>\d+)\)$");
+                if (match.Success)
+                {
+                    groupName = match.Groups["Name"].Value;
+                    int.TryParse(match.Groups["Repetitions"].Value, out repetitions);
+                }
+
+                var existingGroup = message.SignalGroups.FirstOrDefault(item => item.Name == groupName);
+                if (existingGroup == null)
+                {
+                    message.SignalGroups.Add(new SignalGroup(groupName, repetitions, new[] { signalName }));
+                }
+                else if (existingGroup.SignalNames.Contains(signalName) == false)
+                {
+                    existingGroup.SignalNames = existingGroup.SignalNames.Concat(new[] { signalName }).ToArray();
+                }
+            }
+        }
+        private bool parsing_ValueTableMap(string valueTableString, out IReadOnlyDictionary<int, string> valueTableMap)
+        {
+            var tempValueTableMap = new Dictionary<int, string>();
+
+            if (string.IsNullOrWhiteSpace(valueTableString))
+            {
+                valueTableMap = tempValueTableMap;
+                return false;
+            }
+            var entries = valueTableString.Trim().Replace(",", ":").Replace("：", ":").Replace("，", ":").Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var entry in entries)
+            {
+                var parts = entry.Split(new[] { ':' }, 2);
+                if (parts.Length == 2 && parts[0].StartsWith("0x") && int.TryParse(parts[0].Substring(2), System.Globalization.NumberStyles.HexNumber, null, out int key))
+                {
+                    tempValueTableMap[key] = parts[1].Trim();
+                }
+            }
+            if (tempValueTableMap.Count > 0)
+            {
+                valueTableMap = tempValueTableMap;
+                return true;
+            }
+            valueTableMap = tempValueTableMap;
+            return false;
+        }
+        private bool parsing_SignalName(string orignalString, out string name)
+        {
+            name = string.Empty;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            name = orignalString.Trim().Replace(" ","");
+            return true;
+        }
+        private bool parsing_Description(string orignalString, out string description)
+        {
+            description = string.Empty;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            description = orignalString.Trim();
+            return true;
+        }
+        private bool parsing_StartBit(string orignalString, out ushort startBit)
+        {
+            startBit = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            else if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return ushort.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out startBit);
+            }
+            else
+            {
+                return ushort.TryParse(orignalString, out startBit);
+            }
+        }
+        private bool parsing_SignalLength(string orignalString, out ushort signalLength)
+        {
+            signalLength = 0;
+            bool result = false;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            else if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                result = ushort.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out signalLength);
+                if (signalLength == 0)
+                {
+                    return false;
+                }
+                return result;
+            }
+            else
+            {
+                result = ushort.TryParse(orignalString, out signalLength);
+                if (signalLength == 0)
+                {
+                    return false;
+                }
+                return result;
+            }
+        }
+        private bool parsing_FrameFormat(string orignalString, out string frameFormat)
+        {
+            frameFormat = "StandardCAN";
+            string normalized = orignalString.Trim();
+            if (normalized.Equals("J1939", StringComparison.OrdinalIgnoreCase)
+                || normalized.Equals("J1939PG", StringComparison.OrdinalIgnoreCase))
+            {
+                frameFormat = "J1939PG";
+                return true;
+            }
+            else if (normalized.Equals("StandardCAN_FD", StringComparison.OrdinalIgnoreCase))
+            {
+                frameFormat = "StandardCAN_FD";
+                return true;
+            }
+            else if (normalized.Equals("ExtendedCAN_FD", StringComparison.OrdinalIgnoreCase))
+            {
+                frameFormat = "ExtendedCAN_FD";
+                return true;
+            }
+            else if (normalized.Equals("Normal", StringComparison.OrdinalIgnoreCase)
+                     || normalized.Equals("Standard", StringComparison.OrdinalIgnoreCase)
+                     || normalized.Equals("StandardCAN", StringComparison.OrdinalIgnoreCase))
+            {
+                frameFormat = "StandardCAN";
+                return true;
+            }
+            else if (normalized.Equals("Extended", StringComparison.OrdinalIgnoreCase)
+                     || normalized.Equals("ExtendedCAN", StringComparison.OrdinalIgnoreCase))
+            {
+                frameFormat = "ExtendedCAN";
+                return true;
+            }
+            return false;
+        }
+        private bool parsing_MsgSendType(string originalString, out string messageSendType)
+        {
+            messageSendType = "cyclic";
+            string normalized = originalString.Trim();
+            if (normalized.Length == 0)
+            {
+                return false;
+            }
+            if (normalized.Equals("cyclicIfActive", StringComparison.OrdinalIgnoreCase))
+            {
+                messageSendType = "cyclicIfActive";
+                return true;
+            }
+            else if (normalized.Equals("cyclic", StringComparison.OrdinalIgnoreCase))
+            {
+                messageSendType = "cyclic";
+                return true;
+            }
+            else if (normalized.Equals("noMsgSendType", StringComparison.OrdinalIgnoreCase))
+            {
+                messageSendType = "noMsgSendType";
+                return true;
+            }
+            return false;
+        }
+        private bool parsing_MessageTransmitter(int row, out string transmitter)
+        {
+            for (int col = _nodeStartIndex; col < table_column_count; col++)
+            {
+                if (!string.IsNullOrEmpty(table[row, col]) && string.Equals(table[row, col].Trim(), "S", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var key in columnMapping.Keys)
+                    {
+                        if (columnMapping[key].ColumnIndex == col)
+                        {
+                            transmitter = columnMapping[key].Header;
+                            return true;
+                        }
+                    }
+                }
+            }
+            transmitter = "Vector__XXX";
+            return true;
+        }
+
+        private bool parsing_MessageId(string orignalString, out uint id)
+        {
+            id = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return uint.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out id);
+            }
+            else
+            {
+                return uint.TryParse(orignalString, out id);
+            }
+        }
+        private bool parsing_MessageCycleTime(string orignalString, out uint cycleTime)
+        {
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                cycleTime = 0;
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return uint.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out cycleTime);
+            }
+            else
+            {
+                return uint.TryParse(orignalString, out cycleTime);
+            }
+        }
+        private bool parsing_SignalValueType(string orignalString, out DbcValueType valueType)
+        {
+            valueType = DbcValueType.Unsigned;
+            bool retVal = false;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            retVal = Enum.TryParse<DbcValueType>(orignalString, out valueType);
+            return retVal;
+        }
+        private bool parsing_SignalReceiver(int row, out string[] signalReceives)
+        {
+            signalReceives = null;
+            List<string> receivers = new List<string>();
+            if (!isMessageHeaderLine(row))
+            {
+                for (int i = _nodeStartIndex; i < table_column_count; i++)
+                {
+                    if (string.Equals(table[row, i]?.Trim(), "R", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (columnMapping.TryGetValue(table[0, i], out ExcelColumnConfigModel model))
+                        {
+                            receivers.Add(model.Header);
+                        }
+                    }
+
+                }
+                signalReceives = receivers.ToArray();
+                if (signalReceives.Length > 0)
+                {
+                    return true;
+                }
+                else
+                    return false;
+
+            }
+            else
+            {
+
+                return false;
+            }
+        }
+        private bool parsing_ByteOrder(string orignalString, out byte byteOrder)
+        {
+            byteOrder = 1;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            else if (orignalString.Trim().ToUpper().Contains("Intel".ToUpper()))
+            {
+                byteOrder = 1;
+            }
+            else if (orignalString.Trim().ToUpper().Contains("Motorola".ToUpper()))
+            {
+                byteOrder = 0;
+            }
+            return true;
+        }
+        private bool parsing_Factor(string orignalString, out double Factor)
+        {
+            Factor = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return double.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.Float, null, out Factor);
+            }
+            else
+            {
+                return TryParseNormalDouble(orignalString, out Factor);
+            }
+        }
+        private bool parsing_Offset(string orignalString, out double Offset)
+        {
+            Offset = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return double.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.Float, null, out Offset);
+            }
+            else
+            {
+                return TryParseNormalDouble(orignalString, out Offset);
+            }
+        }
+        private bool parsing_MinimumPhysical(string orignalString, out double minimumValue)
+        {
+            minimumValue = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return double.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.Float, null, out minimumValue);
+            }
+            else
+            {
+                return TryParseNormalDouble(orignalString, out minimumValue);
+            }
+        }
+        private bool parsing_MaximumPhysical(string orignalString, out double maximumValue)
+        {
+            maximumValue = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            if (orignalString.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                return double.TryParse(orignalString.Substring(2), System.Globalization.NumberStyles.Float, null, out maximumValue);
+            }
+            else
+            {
+                return TryParseNormalDouble(orignalString, out maximumValue);
+            }
+        }
+        private bool parsing_SignalUnit(string orignalString, out string unit)
+        {
+            unit = string.Empty;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            unit = orignalString.Trim();
+            return true;
+        }
+        private bool parsing_initialValue(string orignalString, out double initialValue)
+        {
+            initialValue = 0;
+            if (string.IsNullOrEmpty(orignalString))
+            {
+                return false;
+            }
+            return TryParseNormalDouble(orignalString, out initialValue);
+        }
+
+        private static bool TryParseNormalDouble(string value, out double parsed)
+            => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)
+               || double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out parsed);
+        private void AddCustomProperty()
+        {
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Message,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Enum,
+                    Name = GenMsgSendType,
+                    EnumCustomProperty =
+                    new EnumCustomPropertyDefinition
+                    {
+                        Default = "cyclic",
+                        Values = new string[] { "cyclic", "reserved", "cyclicIfActive", "reserved", "reserved", "reserved", "reserved", "reserved", "noMsgSendType" },
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Message,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Enum,
+                    Name = VFrameFormat,
+                    EnumCustomProperty =
+                    new EnumCustomPropertyDefinition
+                    {
+                        Default = "StandardCAN",
+                        Values = new string[]
+                        {
+                            "StandardCAN", "ExtendedCAN", "reserved", "J1939PG",
+                            "reserved", "reserved", "reserved", "reserved",
+                            "reserved", "reserved", "reserved", "reserved",
+                            "reserved", "reserved", "StandardCAN_FD", "ExtendedCAN_FD",
+                        },
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Signal,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Float,
+                    Name = GenSigStartValue,
+                    FloatCustomProperty =
+                    new NumericCustomPropertyDefinition<double>
+                    {
+                        Default = 0,
+                        Minimum = 0,
+                        Maximum = 0,
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Message,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Integer,
+                    Name = GenMsgStartDelayTime,
+                    IntegerCustomProperty =
+                    new NumericCustomPropertyDefinition<int>
+                    {
+                        Default = 0,
+                        Minimum = 0,
+                        Maximum = 100000,
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Message,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Integer,
+                    Name = GenMsgDelayTime,
+                    IntegerCustomProperty =
+                    new NumericCustomPropertyDefinition<int>
+                    {
+                        Default = 0,
+                        Minimum = 0,
+                        Maximum = 1000,
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Message,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.Integer,
+                    Name = GenMsgCycleTime,
+                    IntegerCustomProperty =
+                    new NumericCustomPropertyDefinition<int>
+                    {
+                        Default = 0,
+                        Minimum = 0,
+                        Maximum = 3600000,
+                    }
+                });
+
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Global,
+                new CustomPropertyDefinition(m_observer)
+                {
+                    DataType = CustomPropertyDataType.String,
+                    Name = BusType,
+                    StringCustomProperty = new StringCustomPropertyDefinition
+                    {
+                        Default = "CAN",
+                    }
+                });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Global, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.String,
+                Name = ProtocolType,
+                StringCustomProperty = new StringCustomPropertyDefinition
+                {
+                    Default = _protocolType.ToString(),
+                }
+            });
+
+            switch (_protocolType)
+            {
+                case DbcProtocolType.J1939:
+                    AddCustomJ1939NodeProperty();
+                    break;
+            }
+        }
+        private void AddCustomJ1939NodeProperty()
+        {
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmStationAddress,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 254,
+                    Minimum = 0,
+                    Maximum = 255,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939IndustryGroup,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 7,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939System,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 127,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939Function,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 255,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939FunctionInstance,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 7,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939ECUInstance,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 3,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939SystemInstance,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 15,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939ManufacturerCode,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 2047,
+                }
+            });
+            _dbcBuilder.AddCustomProperty(CustomPropertyObjectType.Node, new CustomPropertyDefinition(m_observer)
+            {
+                DataType = CustomPropertyDataType.Integer,
+                Name = NmJ1939IdentityNumber,
+                IntegerCustomProperty = new NumericCustomPropertyDefinition<int>
+                {
+                    Default = 0,
+                    Minimum = 0,
+                    Maximum = 2097151,
+                }
+            });
+        }
+
+
+        private bool isMessageHeaderLine(int row)
+        {
+            if (row < table_row_count)
+            {
+                //MessageName
+                if (columnMapping.TryGetValue(DictionaryColumnKey.MessageName.ToString(), out ExcelColumnConfigModel MessageNameValue))
+                {
+                    if (string.IsNullOrEmpty(table[row, MessageNameValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+                //ID
+                if (columnMapping.TryGetValue(DictionaryColumnKey.ID.ToString(), out ExcelColumnConfigModel IDValue))
+                {
+                    if (string.IsNullOrEmpty(table[row, IDValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+                //SignalName
+                if (columnMapping.TryGetValue(DictionaryColumnKey.SignalName.ToString(), out ExcelColumnConfigModel SignalNameValue))
+                {
+                    if (!string.IsNullOrEmpty(table[row, SignalNameValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+                //ByteOrder
+                if (columnMapping.TryGetValue(DictionaryColumnKey.ByteOrder.ToString(), out ExcelColumnConfigModel ByteOrderValue))
+                {
+                    if (!string.IsNullOrEmpty(table[row, ByteOrderValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+                //StartBit
+                if (columnMapping.TryGetValue(DictionaryColumnKey.StartBit.ToString(), out ExcelColumnConfigModel StartBitValue))
+                {
+                    if (!string.IsNullOrEmpty(table[row, StartBitValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+                //BitLength
+                if (columnMapping.TryGetValue(DictionaryColumnKey.BitLength.ToString(), out ExcelColumnConfigModel BitLengthValue))
+                {
+                    if (!string.IsNullOrEmpty(table[row, BitLengthValue.ColumnIndex]))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else
+            {
+                return false;
+            }
+            return true;
+        }
+
+        public void SetProtocolType(DbcProtocolType protocolType)
+        {
+            _protocolType = protocolType;
+        }
+
+        public void SetMessageFieldRowStartOffset(int startIndex = 1)
+        {
+            _messageRowStartOffset = startIndex;
+        }
+
+        public void SetNodeRowIndex(int nodeRowIndex = 0)
+        {
+            _nodeRowIndex = nodeRowIndex;
+        }
+
+        public string GetColumnIndexName(DictionaryColumnKey columnKey)
+        {
+            string retVal = "";
+            if (columnMapping.TryGetValue(columnKey.ToString(), out ExcelColumnConfigModel value))
+            {
+                retVal = convertIndexToColumnName(value.ColumnIndex);
+            }
+            return retVal;
+        }
+
+        public int GetColumnIndex(DictionaryColumnKey columnKey)
+        {
+            int retVal = -1;
+            if (columnMapping.TryGetValue(columnKey.ToString(), out ExcelColumnConfigModel value))
+            {
+                retVal = value.ColumnIndex;
+            }
+            return retVal;
+        }
+
+        public bool CheckColumnIndexConfiction(out List<int> confictionIndexList)
+        {
+            confictionIndexList = new List<int>();
+            var indexCount = new Dictionary<int, int>();
+
+            foreach (var column in columnMapping.Values)
+            {
+                if (indexCount.ContainsKey(column.ColumnIndex))
+                {
+                    indexCount[column.ColumnIndex]++;
+                }
+                else
+                {
+                    indexCount[column.ColumnIndex] = 1;
+                }
+            }
+
+            foreach (var kvp in indexCount)
+            {
+                if (kvp.Value > 1)
+                {
+                    confictionIndexList.Add(kvp.Key);
+                }
+            }
+
+            return confictionIndexList.Count > 0;
+        }
+    }
+}
