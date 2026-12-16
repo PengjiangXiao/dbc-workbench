@@ -128,13 +128,13 @@ $dotnet = Resolve-RequiredTool `
     -DisplayName '.NET SDK' `
     -ParameterValue $DotnetPath `
     -EnvironmentVariable 'DBC_WORKBENCH_DOTNET' `
-    -DefaultPath 'D:\Application\dotnet\8.0\dotnet.exe' `
+    -DefaultPath 'D:\Application\dotnet\dotnet.exe' `
     -CommandName 'dotnet'
 $iscc = Resolve-RequiredTool `
     -DisplayName 'Inno Setup compiler' `
     -ParameterValue $ISCCPath `
     -EnvironmentVariable 'DBC_WORKBENCH_INNO' `
-    -DefaultPath 'D:\Application\InnoSetup\6\ISCC.exe' `
+    -DefaultPath 'D:\Application\InnoSetup\ISCC.exe' `
     -CommandName 'ISCC'
 
 foreach ($requiredSource in @($appProject, $cliProject, $smokeScript, $installerScript)) {

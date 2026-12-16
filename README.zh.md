@@ -2,6 +2,8 @@
 
 简体中文 | [English](README.md)
 
+面向汽车电子 CAN / CAN FD / J1939 的纯离线 Windows DBC 桌面工程工作台（WPF / .NET 8）与命令行工具（`dbc-workbench`）——集全量编辑、交互式位布局图、反向组帧、ISO 11898 总线负载与 ECU 拓扑分析、离线 `.blf`/`.asc`/`.csv` 日志回放、OEM Excel 矩阵映射模板、语义对比、DRC 体检及 ECU 级 C11 代码生成于一体。
+
 ## 项目来源
 
 DBC Workbench 基于 [ArchieWoo/EasyDbc](https://github.com/ArchieWoo/EasyDbc) 开发，并在仓库中按上游 MIT 许可证保留和使用部分源码。
@@ -10,254 +12,141 @@ DBC Workbench 基于 [ArchieWoo/EasyDbc](https://github.com/ArchieWoo/EasyDbc) �
 - 上游版权：`Copyright (c) 2021 Wu Qi`
 - 本项目定位：面向 Windows 的独立 DBC 桌面工具和 CLI，不是 EasyDbc 上游官方产品，也不由上游项目维护或背书。
 
-DBC Workbench 在上游解析、生成和 Excel 能力的基础上，增加了从零编辑 DBC、手工帧解码、DRC、版本对比、C 代码生成、矩阵导出、合并、编码转换、安装器和发布验收流程。完整第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+在 v2.0 中，DBC Workbench 在上游解析、生成和 Excel 能力的基础上，补齐了完整 DBC 编辑闭环（含 `SIG_GROUP_`、`BO_TX_BU_`、`BA_DEF_`/`BA_`、`VAL_`、J1939 PGN 解析）、50 步撤销重做、交互式 `8×8`/`64×8` 位布局矩阵、原始帧解码与反向组帧、ISO 11898 经典 CAN / CAN FD 总线负载率与 ECU 通信拓扑、纯离线 Vector `.blf`/`.asc`/`.csv` 日志回放与多信号波形图、自定义 OEM Excel 映射模板、按 ECU 裁剪的 C11 代码生成、Fluent Precision 双主题 UI 与 Windows 安装器。完整第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-DBC Workbench 只处理本机文件。它不连接 CAN 硬件，也不发送或接收实时 CAN 帧。原始帧解码只处理用户手工输入的 CAN ID 和十六进制载荷。`gen-c` 只生成 C 源码，不编译、不烧录，也不控制 ECU。Diff 和 DRC 结果仅作为工程辅助信息，不构成车辆、安全、协议或标准认证。
+DBC Workbench 只处理本机文件。它不连接 CAN 硬件，也不发送或接收实时 CAN 帧。原始帧解码、反向组帧与日志回放仅处理手工输入数据或离线日志文件；`gen-c` 只生成 C11 源码，不编译、不烧录也不控制 ECU；Diff、DRC 与总线负载结果仅作为工程辅助信息，不构成车辆、安全、协议或标准认证。
+
+## v2.0.0 核心升级亮点
+
+- **Fluent Precision 双主题工作台**：支持 **Daylight Slate（浅色）** 与 **Obsidian Dark（深色，含 Win32 DWM 原生深色标题栏与 ToolTip 同步）** 一键切换；4 组可折叠左侧导航（收起后自动显示图标 + 2~3 字简称）；**`Ctrl+K` 全局快速检索**（跨页面 / 报文 / CAN ID / PGN / 信号瞬时跳转）；顶部实时 DRC 状态徽章。
+- **内置 Golden 行业示例包（`samples/`）**：随软件分发 5 份典型工程 DBC（新能源动力网、ADAS CAN FD 64B、J1939 重卡、版本对比变体、DRC 冲突演示）和 2 份 EV 驾驶循环日志（`.asc` / `.csv`），无 DBC 文件也能一键体验全流程。
+- **交互式 `8×8` / `64×8` 位布局矩阵与反向组帧器**：高亮信号占用的字节/位与非互斥冲突，支持点击空白位快速填入起始位、复用分支过滤与 64B 紧凑行高切换；反向组帧支持按物理值或枚举下拉一键生成 CAN / CAN FD Hex 载荷。
+- **总线负载率与交互式 ECU 通信拓扑**：按 ISO 11898-1 计算经典 CAN 与 CAN FD 标称/最坏位填充负载率、平均帧位利用率与总线健康度，提供支持滚轮缩放/拖拽平移与 Tx/Rx 高亮的交互式 ECU 通信拓扑图。
+- **离线 `.blf` / `.asc` / `.csv` 日志回放与波形**：纯 .NET 8 解析 Vector 二进制 `.blf`（含 zlib `LOG_CONTAINER` 压缩块及 CAN / CAN FD 64B 帧）、`.asc` 与 `.csv` 日志，支持最多 6 路信号归一化叠加波形、十字读数、时间轴缩放平移、极值保留抽稀与 CSV 导出。
+- **企业级编辑与 OEM Excel 映射**：支持 `SIG_GROUP_` 信号组、`BO_TX_BU_` 附加发送节点（无损往返）、全局/节点/报文/信号级 `BA_DEF_`/`BA_` 自定义属性、J1939 `Priority / PGN / DA / SA` 自动解析、`gen-c` 按 ECU 裁剪（`--node`/`--enums`/`--init`/`--e2e`），以及可导入/导出 JSON 的 OEM Excel 通信矩阵映射模板。
+
+![DBC Workbench 编辑器 — Daylight Slate 浅色主题](docs/images/dbc-workbench-editor.png)
+
+![DBC Workbench 编辑器 — Obsidian Dark 深色主题](docs/images/dbc-workbench-editor-dark.png)
 
 ## Windows 安装
 
 发布包采用 self-contained `win-x64` 形式，不要求用户另行安装 .NET 运行时。
 
-1. 从 Release 附件下载 `DBC-Workbench-Setup-x64.exe`。
+1. 从 [Releases](https://github.com/PengjiangXiao/dbc-workbench/releases) 页面下载 `DBC-Workbench-Setup-x64.exe`。
 2. 运行安装程序并按向导完成安装。
-3. 从开始菜单或安装后的快捷方式启动 **DBC Workbench**。
+3. 从开始菜单或桌面快捷方式启动 **DBC Workbench**。
 
-当前安装包未进行代码签名，Windows SmartScreen 可能显示“未知发布者”。继续运行前，请使用下方 SHA-256 校验安装包。当前安装包已在独立目录完成真实安装，已启动安装后的 GUI 和 CLI，并已验证卸载会删除程序文件，同时保留用户自行创建的 `.dbc` 和 `.xlsx` sentinel 文件。
+当前安装包未进行代码签名，Windows SmartScreen 可能显示“未知发布者”。运行前请先核对下方 SHA-256 校验值：
+
+```text
+文件：    DBC-Workbench-Setup-x64.exe
+版本：    2.0.0
+大小：    87,837,061 bytes
+SHA-256:  21AD5D303339EC3A21C5AD3369AFF13A36667020DE86921D3B0E9301E5508D3C
+```
 
 ## 快速开始
 
-下面用一个完整例子说明如何从零创建报文和信号，再用手工 CAN 帧验证解码结果。所有步骤都在本机离线完成。
+### 方式一：使用内置行业示例一键体验（无需准备 DBC）
 
-### 1. 新建 DBC 和报文
+1. 打开左侧 **DBC 编辑**，在工具栏下拉框选择示例（如 `新能源动力网 (经典 CAN)` 或 `ADAS CAN FD 64B`）并点击 **加载示例**。
+2. 查看中央 `8×8` / `64×8` 位布局图，切换到 **总线与拓扑** 查看负载率与 ECU 通信链路，或进入 **日志回放** 点击 **加载示例日志** + **开始解码** 绘制时序波形。
+3. 随时按 **`Ctrl+K`** 打开全局快速检索，直接跳转到任意报文、CAN ID、J1939 PGN、信号或功能页。
 
-1. 启动 DBC Workbench，进入左侧 **DBC 编辑**。
-2. 点击 **新建**。新文档默认包含节点 `ECU`。
-3. 在 **新增报文** 页签填写：
-   - 报文名称：`VehicleStatus`
-   - CAN ID：`0x100`
-   - DLC：`8`
-   - 扩展帧：不勾选
-   - 发送节点：`ECU`
-4. 点击 **新增报文**。
+### 方式二：从零创建报文与信号并解码验证
 
-发送节点必须已经在 DBC 中声明，因此这个从零示例使用新文档自带的 `ECU` 节点。
+1. 点击 **新建**（空白文档默认包含 `ECU` 节点）。
+2. 在 **报文** 页签填写 `VehicleStatus`、`0x100`、DLC `8`、主发送节点 `ECU`，点击 **新增报文**。
+3. 在 **信号** 页签填写 `VehicleSpeed`（起始位 `0`、位长 `16`、`Intel`、`Unsigned`、Factor `0.01`、最大值 `655.35`、单位 `km/h`），点击 **新增信号**。
+4. 切换到 **原始帧解码**，输入 `0x100` 与 `10 27 00 00 00 00 00 00` 点击 **解码**（结果 `100 km/h`），也可切换到 **反向组帧** 从物理值反向生成 Hex 载荷。
 
-### 2. 给报文新增信号
+![反向组帧器与位布局视图](docs/images/dbc-workbench-decoder.png)
 
-1. 在左侧报文列表选择 `VehicleStatus`。
-2. 切换到 **新增信号** 页签。
-3. 填写以下参数：
-   - 信号名称：`VehicleSpeed`
-   - 起始位：`0`
-   - 位长：`16`
-   - 字节序：`Intel`
-   - 数据类型：`Unsigned`
-   - Factor：`0.01`
-   - Offset：`0`
-   - 最小值：`0`
-   - 最大值：`655.35`
-   - 单位：`km/h`
-   - 接收节点：`ECU`
-   - 多路复用：留空
-4. 点击 **新增信号**，确认信号出现在中央信号表格中。
+![总线负载分析与交互式 ECU 拓扑图](docs/images/dbc-workbench-analysis.png)
 
-![DBC Workbench 中刚新增完成的 VehicleStatus 报文和 VehicleSpeed 信号](docs/images/dbc-workbench-editor.png)
+![离线 CAN 日志回放与多信号波形](docs/images/dbc-workbench-logreplay.png)
 
-5. 点击 **保存 DBC**，选择目标路径；建议保存后再用 **打开** 重新读取一次，确认文件可以正常回读。上图特意保留了新增信号后、执行保存和回读前的界面状态。
+![Ctrl+K 全局快速检索弹窗](docs/images/dbc-workbench-quicksearch.png)
 
-### 3. 输入 CAN ID 和十六进制数据解码
+## 桌面应用功能全览
 
-1. 进入左侧 **原始帧解码**。当前编辑中的 DBC 会直接用于解码，也可以点击 **打开 DBC** 载入其他文件。
-2. 输入 CAN ID：`0x100`。
-3. 保持 **扩展帧** 不勾选。
-4. 输入 DATA：
+桌面端提供 4 大分组、共 11 个纯离线工作流入口（左侧栏收起后自动显示图标与 2~3 字简称）：
 
-   ```text
-   10 27 00 00 00 00 00 00
-   ```
-
-5. 点击 **解码**。`VehicleSpeed` 应显示 Raw `10000`、物理值 `100`、单位 `km/h`。
-
-![DBC Workbench 手工原始帧解码结果](docs/images/dbc-workbench-decoder.png)
-
-Intel 16 位原始值为 `0x2710 = 10000`，再按 `10000 x 0.01 + 0` 得到 `100 km/h`。输入字节数必须与报文 DLC 一致，标准帧/扩展帧选择也必须与 DBC 定义一致。该页面只解码手工输入的数据，不连接 CAN 硬件。
-
-## 其他桌面工作流
-
-- **版本对比**：选择旧版和新版 DBC，执行分析后可查看兼容、破坏性、新增、删除、修改和疑似重命名定义，并导出 Markdown/Excel 报告。
-- **DBC 体检**：选择 DBC 后检查位重叠、布局越界、重复定义、悬空节点、可疑值和损坏注释；存在 Error 时应先修复再发布。
-- **生成 C**：选择 DBC，按需启用物理值函数，预览后保存 pack/unpack C 代码。
-- **矩阵导出**：导出全局报文/信号矩阵，或选择节点后导出该节点的 Tx/Rx 视角。
-- **文件转换**：进入 **文件转换** 后，选择源文件；工具会自动建议同目录、带 `-converted` 后缀的目标路径，也可以通过 **另存为** 修改。路径合法且互不相同时转换按钮才会启用。转换过程与 DBC 编辑器完全独立，不会替换当前文档，也不会询问是否放弃未保存修改。只有 `Excel -> DBC` 成功后，用户主动点击 **在编辑器中打开** 才会切换当前文档。
-- **DBC 合并**：按目标优先级添加至少两个 DBC，先执行冲突分析。阻塞冲突禁止合并；非阻塞冲突必须明确确认。源文件在分析后若发生外部修改，工具会重新读取并重新分析，摘要变化时必须再次确认。
-- **编码转换**：读取一份 DBC，在保持 CAN ID、报文、信号、位定义和物理参数不变的前提下，另存为 UTF-8、GB18030、GBK 等目标字符编码。源路径和目标路径不能相同；工具会严格回读并验证输出。目标编码无法表示某个字符时会拒绝转换，不会用 `?` 静默替换。
-
-## 桌面应用
-
-Windows 应用左侧提供以下 9 个纯离线入口：
-
-1. **DBC 编辑**：新建、打开、编辑、校验并保存报文和信号。
-2. **原始帧解码**：使用当前 DBC 解码用户手工输入的 CAN ID 和十六进制载荷。
-3. **版本对比**：比较两份 DBC，查看兼容、破坏性、新增、删除、修改和疑似重命名定义。
-4. **DBC 体检（DRC）**：检查位重叠、布局越界、重复定义、悬空节点、可疑值和损坏注释。
-5. **生成 C**：预览并保存 pack/unpack C 代码，可选生成物理值转换函数。
-6. **矩阵导出**：预览并保存全局矩阵或指定节点的 Tx/Rx 视角。
-7. **文件转换**：执行独立的 `DBC -> Excel` 或 `Excel -> DBC` 文件转换，不读写当前编辑工作区。
-8. **DBC 合并**：明确输入顺序，分析阻塞和非阻塞冲突，并在需要时经用户确认后把合并结果载入编辑器。
-9. **编码转换**：将 DBC 转换为受支持的目标编码，并在替换结果前执行严格解析验证。
-
-### 文件转换步骤
-
-1. 进入左侧 **文件转换**。
-2. `DBC -> Excel`：选择源 `.dbc` 后确认自动建议的目标 `.xlsx`，或点击 **另存为** 修改，随后点击 **DBC 转 Excel**。
-3. `Excel -> DBC`：选择由 DBC Workbench 导出的编辑工作簿，确认自动建议的目标 `.dbc`，再选择输出编码并点击 **Excel 转 DBC**。GUI 默认选择 **GBK（Vector CANdb++ 3.1 / 中文 Windows，推荐）**；需要保持来源编码时可改选 **自动**。
-4. 查看输出路径、报文数、信号数和 DRC 统计。生成的 Excel 会自动调整列宽，长注释和值表会限制最大宽度并换行。
-5. 需要继续编辑生成的 DBC 时，再点击 **在编辑器中打开**。当前编辑器有未保存修改时，此时才会出现放弃修改确认。
-
-版本对比导出的 XLSX 是报告，不是 DBC 编辑工作簿，不能转换回 DBC；选择错误时界面会给出中文提示。转换失败不会用半成品覆盖已有目标文件。空 DBC 和“已有报文、暂时没有信号”的编辑状态也支持 Excel 往返。
-
-Excel 编辑工作簿中的 `GenMsgCycleTime` 以非负整数毫秒表示。FLOAT 类型但值为整数（例如 `100.0`）可以导出并回导为 `100`；带小数的周期（例如 `12.5`）会在导出前明确拒绝，不会静默四舍五入，也不会覆盖已有目标文件。
-
-DBC Workbench 导出 Excel 时会在隐藏的可信元数据中记录检测到的源 DBC 编码。选择 **自动** 时会恢复该记录；显式选择 UTF-8、GB18030 或 GBK 会覆盖元数据。旧工作簿如果没有来源编码记录且包含中文等非 ASCII 文本，工具不会再静默猜成 UTF-8，而会要求明确选择编码。对 Vector CANdb++ 3.1 和中文 Windows，使用默认的 **GBK**；只有确认目标工具支持 UTF-8 时才选择 UTF-8。
+| 分组 | 功能页 | 用途 |
+| --- | --- | --- |
+| **工作台** | **DBC 编辑** | 报文/信号/节点/值表/`SIG_GROUP_`/`BO_TX_BU_`/自定义属性完整 CRUD、50 步撤销重做、J1939 PGN 徽章、交互式位布局图 |
+| | **原始帧解码** | 手工 CAN ID + Hex 解码，以及 **反向组帧** 物理值/枚举转 Hex |
+| **评审与交付** | **版本对比** | 对比两份 DBC 的兼容/破坏性/新增/删除/修改/重命名差异，支持导出 Markdown 与 Excel 报告 |
+| | **DBC 体检** | 纯离线 DRC（位重叠、越界、重复定义、悬空节点、可疑值、损坏注释），支持一键体检当前文档 |
+| | **生成 C** | 生成 C11 pack/unpack 头文件，支持 `--node` 按 ECU 裁剪、`VAL_` 枚举宏、`_init` 初始值与 E2E 校验钩子 |
+| | **矩阵导出** | 导出全局信号矩阵或指定节点的 Tx/Rx Markdown 视图 |
+| **文件工具箱** | **文件转换** | 独立 `DBC <-> Excel` 转换，支持标准编辑工作簿与自定义 OEM Excel 矩阵映射模板（JSON 导入/导出） |
+| | **DBC 合并** | 按文件顺序分析阻塞/非阻塞冲突并合并多份 DBC |
+| | **编码转换** | 在保持模型语义完全一致的前提下无损转换为 `UTF-8` / `GB18030` / `GBK` 等目标编码 |
+| **分析与回放** | **总线与拓扑** | 经典 CAN / CAN FD 总线负载率分析、KPI 进度条与交互式 ECU 通信拓扑图 |
+| | **日志回放** | 离线 `.blf` / `.asc` / `.csv` 解码、6 路归一化叠加波形（缩放/平移/极值抽稀）与 CSV 导出 |
 
 ## 命令行工具
 
-公开命令名为 `dbc-workbench`，提供 8 个子命令：
-
-安装包内提供 `cli\dbc-workbench.cmd`，将公开命令名转发到物理产物
-`DbcWorkbench.Cli.exe`。可在安装目录中直接运行，也可以自行把该 `cli` 目录加入命令搜索路径。
-
-安装后可在 PowerShell 中进入 CLI 目录并查看帮助：
+公开命令名为 `dbc-workbench`，安装包内附带 `cli\dbc-workbench.cmd`：
 
 ```powershell
 Set-Location "$env:LOCALAPPDATA\Programs\DBC Workbench\cli"
 .\dbc-workbench.cmd --help
 ```
 
-常用命令示例：
+| 命令 | 用法 |
+| --- | --- |
+| `diff` | `dbc-workbench diff <旧.dbc> <新.dbc> [--md 报告.md] [--xlsx 报告.xlsx] [--no-expand]` |
+| `check` | `dbc-workbench check <文件.dbc> [--md 报告.md]` |
+| `gen-c` | `dbc-workbench gen-c <文件.dbc> [--out 目录] [--no-phys] [--node ECU] [--enums] [--init] [--e2e]` |
+| `export` | `dbc-workbench export <文件.dbc> [--md 报告.md] [--node 节点名]` |
+| `excel-import` | `dbc-workbench excel-import <输入.xlsx> --out <输出.dbc> [--encoding auto\|UTF_8\|UTF-8\|GB18030\|GBK]` |
+| `excel-export` | `dbc-workbench excel-export <输入.dbc> --out <输出.xlsx>` |
+| `merge` | `dbc-workbench merge <a.dbc> <b.dbc> [...] --out <merged.dbc>` |
+| `convert` | `dbc-workbench convert <输入.dbc> --encoding <名称> --out <输出.dbc>` |
 
-```powershell
-.\dbc-workbench.cmd check .\network.dbc --md .\check-report.md
+退出码：`0` 表示成功或无破坏性结果，`2` 表示发现破坏性变更或 DRC Error，`1` 表示参数或运行错误。
 
-.\dbc-workbench.cmd diff .\network-old.dbc .\network-new.dbc `
-  --md .\diff-report.md `
-  --xlsx .\diff-report.xlsx
-
-.\dbc-workbench.cmd gen-c .\network.dbc --out .\generated-c
-
-.\dbc-workbench.cmd export .\network.dbc --md .\matrix.md
-.\dbc-workbench.cmd export .\network.dbc --node ECU --md .\ecu-view.md
-
-.\dbc-workbench.cmd excel-export .\network.dbc --out .\network.xlsx
-.\dbc-workbench.cmd excel-import .\network.xlsx --out .\imported.dbc --encoding auto
-.\dbc-workbench.cmd excel-import .\network.xlsx --out .\imported-utf8.dbc --encoding UTF-8
-
-.\dbc-workbench.cmd merge .\body.dbc .\powertrain.dbc --out .\merged.dbc
-
-.\dbc-workbench.cmd convert .\network.dbc `
-  --encoding GB18030 `
-  --out .\network-gb18030.dbc
-```
-
-| 命令 | 用途 | 用法 |
-| --- | --- | --- |
-| `diff` | 对比两个 DBC 版本，可输出 Markdown 和 Excel 报告。 | `dbc-workbench diff <旧.dbc> <新.dbc> [--md 报告.md] [--xlsx 报告.xlsx] [--no-expand]` |
-| `check` | 执行纯离线 DRC，可输出 Markdown 报告。 | `dbc-workbench check <文件.dbc> [--md 报告.md]` |
-| `gen-c` | 生成含 pack/unpack 和可选物理值转换的 C 头文件。 | `dbc-workbench gen-c <文件.dbc> [--out 目录] [--no-phys]` |
-| `export` | 导出矩阵总览或指定节点的 Tx/Rx Markdown 视图。 | `dbc-workbench export <文件.dbc> [--md 报告.md] [--node 节点名]` |
-| `excel-import` | 导入 Excel 工作簿，并按自动恢复或显式选择的编码写出经过验证的 DBC。 | `dbc-workbench excel-import <输入.xlsx> --out <输出.dbc> [--encoding auto\|UTF_8\|UTF-8\|GB18030\|GBK]` |
-| `excel-export` | 将 DBC 导出为 Excel 工作簿。 | `dbc-workbench excel-export <输入.dbc> --out <输出.xlsx>` |
-| `merge` | 按明确的输入顺序分析并合并两份或更多 DBC。 | `dbc-workbench merge <a.dbc> <b.dbc> [...] --out <merged.dbc>` |
-| `convert` | 将 DBC 转换为受支持的目标编码并验证输出。 | `dbc-workbench convert <输入.dbc> --encoding <名称> --out <输出.dbc>` |
-
-退出码：`0` 表示成功或没有破坏性结果，`2` 表示发现破坏性变更或 DRC Error，`1` 表示参数或运行错误。为保持兼容，直接传入两个 DBC 路径而不写子命令时仍按 `diff` 执行。
-
-`excel-import` 的 `--encoding` 默认值是 `auto`：优先恢复 `excel-export` 写入工作簿的源 DBC 编码。旧工作簿没有编码元数据但包含非 ASCII 文本时，命令会拒绝猜测并要求显式选择 `GBK` 或 `UTF-8`；纯 ASCII 工作簿仍可自动输出无 BOM UTF-8。`UTF_8` 与 `UTF-8` 是等价别名。显式选择 `UTF-8`、`GB18030` 或 `GBK` 会覆盖工作簿元数据，成功信息会报告实际写出的编码。
-
-源码构建后可直接调用可执行文件：
-
-```powershell
-& .\src\DbcWorkbench.Cli\bin\Release\net8.0\DbcWorkbench.Cli.exe --help
-```
-
-## 从源码构建与测试
+## 从源码构建、测试与打包
 
 环境要求：
-
-- Windows 和 PowerShell。
-- .NET 8 SDK。如果 SDK 不在 `PATH`，通过 `-DotnetPath` 传入路径，或设置 `DBC_WORKBENCH_DOTNET`。
-- Release smoke 会实际编译生成的 C 代码，因此需要 GCC；必要时通过 `-GccPath` 或 `DBC_WORKBENCH_GCC` 指定。
-- 打包安装程序需要 Inno Setup 6。
-
-在仓库根目录运行以下命令。测试脚本会先构建，然后串行执行 Core/CLI 测试和 WPF 测试；GUI 测试共享 WPF `Application` 生命周期，不能并发运行。
+- Windows 与 PowerShell
+- .NET 8 SDK（如不在 `PATH` 中，可设置 `DBC_WORKBENCH_DOTNET` 或通过 `-DotnetPath` 指定）
+- GCC（用于验证生成的 C11 代码编译，可通过 `-GccPath` 或 `DBC_WORKBENCH_GCC` 指定）
+- Inno Setup 6（`ISCC.exe`，仅打包安装程序时需要）
 
 ```powershell
 & .\scripts\build.ps1 -Configuration Release
 & .\scripts\test.ps1 -Configuration Release
 & .\scripts\smoke.ps1 -Configuration Release
-```
-
-需要针对性排查时，可直接使用解决方案和测试项目：
-
-```powershell
-& dotnet build .\DBCWorkbench.sln -c Release -m:1
-& dotnet test .\tests\DbcWorkbench.Core.Tests\DbcWorkbench.Core.Tests.csproj -c Release -m:1
-& dotnet test .\tests\DbcWorkbench.App.Tests\DbcWorkbench.App.Tests.csproj -c Release -m:1
-```
-
-## 创建发布包
-
-发布流程会把 GUI 和 CLI 发布为 self-contained `win-x64` 应用，执行 Release smoke，然后调用 Inno Setup：
-
-```powershell
 & .\scripts\package.ps1
 ```
 
-预期安装包输出为：
-
-```text
-artifacts\installer\DBC-Workbench-Setup-x64.exe
-```
-
-当前已验收安装包：
-
-```text
-大小：   87,593,330 bytes
-SHA-256: A0D16F9BD6B19003913F2485D7D1CB159A8E3EE46AA5A3D8C3B457C8B13A8CC0
-```
-
-## 当前验证状态
-
-当前已验证基线为：
+## 当前验证基线（v2.0.0）
 
 - Release 构建：**0 个警告，0 个错误**。
-- Core 和 CLI 测试：**355 项通过**。
-- GUI 测试：**58 项通过**。
-- 真实 GB18030 DBC 样本的 Excel 往返：**通过**，自动检测并恢复来源编码；源文件和回转文件的报文、信号及 Vector 独立信号容器数量一致，代表中文完整、`U+FFFD=0`，DRC 为 Error 0 / Warning 0。测试样本不随仓库分发。
-- Release smoke：**通过**，覆盖 CLI 工作流、生成 C 的严格 GCC 编译，以及 GUI 启动和标题检查。
-- self-contained 隔离验证：**通过**，已将发布后的 GUI 和 CLI 整树复制到独立临时目录并启动验证。
-- 安装器验收：**通过**，覆盖安装、安装后 GUI/CLI 启动、卸载，以及用户 `.dbc` 和 `.xlsx` sentinel 文件保留。
-- Release 发布仅保留英文根资源和简体中文 `zh-Hans` 卫星资源，不携带 PDB；发布目录为 478 个文件、251.01 MiB。
-
-安装包仍未签名。上述结果不能证明代码签名信任、硬件兼容性或生产资格。
-另使用实际工作簿生成 GBK DBC，严格 GBK 解码、中文内容和模型检查通过，并已在 Vector CANdb++ 3.1.30 SP6 中实际打开确认中文正常显示。实际工程样本不随仓库分发。
+- Core 与 CLI 测试（`DbcWorkbench.Core.Tests`）：**383 / 383 通过**。
+- WPF 桌面端测试（`DbcWorkbench.App.Tests`）：**63 / 63 通过**。
+- Release smoke（`scripts/smoke.ps1`）：**通过（退出码 0）**，覆盖 CLI 全工作流、生成 C11 的 GCC `-std=c11 -Wall -Wextra -Werror` 严格编译及 GUI 启动检查。
+- self-contained `win-x64` 发布包（`artifacts\publish\win-x64`）：**485 个文件，252.02 MiB**（含 `samples/` 示例包与 `cli/`），已通过隔离目录冒烟并打包为 `artifacts\installer\DBC-Workbench-Setup-x64.exe`（**87,837,061 bytes**，SHA-256 `21AD5D303339EC3A21C5AD3369AFF13A36667020DE86921D3B0E9301E5508D3C`）。
 
 ## 仓库结构
 
 ```text
-src/DbcWorkbench.Core/          产品自有的纯离线处理核心
-src/DbcWorkbench.Cli/           命令行应用
-src/DbcWorkbench.App/           WPF 桌面应用
+src/DbcWorkbench.Core/          纯离线处理核心（编辑、编解码、负载分析、BLF/ASC/CSV 回放、OEM Excel、C11 生成）
+src/DbcWorkbench.Cli/           命令行应用（dbc-workbench）
+src/DbcWorkbench.App/           WPF 桌面应用（Daylight Slate & Obsidian Dark 双主题）
 src/Upstream/EasyDbc/           按 MIT 许可证保留的 EasyDbc 上游源码
-tests/DbcWorkbench.Core.Tests/  Core 和 CLI 测试
-tests/DbcWorkbench.App.Tests/   WPF 应用测试
-scripts/                        构建、测试、smoke 和打包入口
-installer/                      Inno Setup 定义
-licenses/                       锁定依赖清单与随安装包分发的许可证正文
+samples/                        内置 Golden DBC 与 EV 驾驶循环日志示例
+tests/DbcWorkbench.Core.Tests/  Core 与 CLI 单元测试
+tests/DbcWorkbench.App.Tests/   WPF STA UI 与主题测试
+scripts/                        构建、测试、smoke 与打包脚本
+installer/                      Inno Setup 定义（DBCWorkbench.iss）
+licenses/                       锁定依赖清单与第三方许可证正文
 ```
-
-只有 vendored 上游项目保留 `EasyDbc.*` 命名空间；产品自有代码使用 `DbcWorkbench.Core`、`DbcWorkbench.Cli` 和 `DbcWorkbench.App`。
 
 ## 许可证与第三方声明
 
-本仓库按 [MIT License](LICENSE) 发布。仓库中的 EasyDbc 上游源码保留原版权和 MIT 许可证。vendored 源码与 NuGet 依赖的声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；锁定包清单和随安装包分发的许可证正文位于 [licenses](licenses/PACKAGE-MANIFEST.md)，并已纳入安装器。
+本项目按 [MIT License](LICENSE) 发布。第三方与上游源码声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 及 [licenses/PACKAGE-MANIFEST.md](licenses/PACKAGE-MANIFEST.md)。
