@@ -1,11 +1,21 @@
 using System.Globalization;
 using System.Text;
 using DbcWorkbench.Core.Checks;
+using DbcWorkbench.Core.Editing;
 using DbcWorkbench.Core.Multiplexing;
 using EasyDbc.Models;
 
 namespace DbcWorkbench.Core.CodeGen
 {
+    public sealed record CGeneratorOptions
+    {
+        public bool IncludePhysical { get; init; } = true;
+        public string? TargetNode { get; init; }
+        public bool IncludeValueTableEnums { get; init; }
+        public bool IncludeInitHelpers { get; init; }
+        public bool IncludeE2EHooks { get; init; }
+    }
+
     /// <summary>
     /// DBC -> C code generator. Each message gets a raw-value struct plus pack/unpack helpers.
     /// Physical conversion helpers preserve IEEE float/double bit patterns through memcpy.
@@ -22,9 +32,19 @@ namespace DbcWorkbench.Core.CodeGen
             "_Noreturn", "_Static_assert", "_Thread_local",
         };
 
-        public static string Generate(Dbc dbc, string dbcName, bool includePhysical = true)
+        public static string Generate(Dbc dbc, string dbcName, bool includePhysical = true) =>
+            Generate(dbc, dbcName, new CGeneratorOptions { IncludePhysical = includePhysical });
+
+        public static string Generate(Dbc dbc, string dbcName, CGeneratorOptions options)
         {
             ArgumentNullException.ThrowIfNull(dbc);
+            ArgumentNullException.ThrowIfNull(options);
+
+            bool includePhysical = options.IncludePhysical;
+            string? targetNode = string.IsNullOrWhiteSpace(options.TargetNode) ? null : options.TargetNode.Trim();
+            if (targetNode != null && !dbc.Nodes.Any(n => string.Equals(n.Name, targetNode, StringComparison.Ordinal)))
+                throw new ArgumentException($"节点 {targetNode} 未在当前 DBC 中声明", nameof(options));
+
             CheckIssue? drcError = DbcChecker.Check(dbc).Issues
                 .FirstOrDefault(issue => issue.Severity == IssueSeverity.Error);
             if (drcError != null)
@@ -36,24 +56,41 @@ namespace DbcWorkbench.Core.CodeGen
             }
             ValidateSignals(dbc, includePhysical);
 
-            var messages = BuildSymbols(dbc);
-            string guard = BuildIncludeGuard(dbcName);
+            var messages = BuildSymbols(dbc, targetNode);
+            string guard = BuildIncludeGuard(dbcName, targetNode);
             string roundHelper = "dbc_workbench_" + StableHash(Path.GetFileName(dbcName)).ToString("x8", CultureInfo.InvariantCulture)
                 + "_round_to_even";
-            bool needsIntegerPhysical = includePhysical && dbc.Messages.SelectMany(m => m.Signals)
+            var includedSourceMessages = messages.Select(m => m.Source).ToList();
+            bool needsIntegerPhysical = includePhysical && includedSourceMessages.SelectMany(m => m.Signals)
                 .Any(s => s.ValueType is DbcValueType.Signed or DbcValueType.Unsigned);
+            bool needsFloatMemcpy = includePhysical && includedSourceMessages.SelectMany(m => m.Signals)
+                .Any(s => s.ValueType is DbcValueType.IEEEFloat or DbcValueType.IEEEDouble);
+            bool anyE2E = options.IncludeE2EHooks && messages.Any(m => DetectE2E(m.Source).HasAny);
+
             var sb = new StringBuilder();
-            sb.AppendLine($"/* 自动生成，请勿手改。来源 DBC：{dbcName} */");
+            sb.AppendLine(targetNode == null
+                ? $"/* 自动生成，请勿手改。来源 DBC：{dbcName} */"
+                : $"/* 自动生成，请勿手改。来源 DBC：{dbcName}（目标 ECU：{targetNode}） */");
             sb.AppendLine($"#ifndef {guard}");
             sb.AppendLine($"#define {guard}");
             sb.AppendLine();
             sb.AppendLine("#include <stdint.h>");
+            if (anyE2E)
+            {
+                sb.AppendLine("#include <stdbool.h>");
+                sb.AppendLine("#include <stddef.h>");
+            }
             if (needsIntegerPhysical)
                 sb.AppendLine("#include <math.h>");
-            if (includePhysical && dbc.Messages.SelectMany(m => m.Signals)
-                    .Any(s => s.ValueType is DbcValueType.IEEEFloat or DbcValueType.IEEEDouble))
+            if (needsFloatMemcpy)
                 sb.AppendLine("#include <string.h>");
             sb.AppendLine();
+
+            if (anyE2E)
+            {
+                sb.AppendLine("typedef uint8_t (*dbc_e2e_crc_fn_t)(const uint8_t* data, size_t len, uint32_t can_id);");
+                sb.AppendLine();
+            }
 
             if (needsIntegerPhysical)
             {
@@ -68,13 +105,13 @@ namespace DbcWorkbench.Core.CodeGen
             }
 
             foreach (var message in messages)
-                GenerateMessage(sb, message, includePhysical, roundHelper);
+                GenerateMessage(sb, message, options, roundHelper);
 
             sb.AppendLine($"#endif /* {guard} */");
             return sb.ToString();
         }
 
-        private static void GenerateMessage(StringBuilder sb, MessageSymbols symbols, bool includePhysical,
+        private static void GenerateMessage(StringBuilder sb, MessageSymbols symbols, CGeneratorOptions options,
             string roundHelper)
         {
             Message message = symbols.Source;
@@ -82,11 +119,17 @@ namespace DbcWorkbench.Core.CodeGen
             string macro = msg.ToUpperInvariant();
             var orderedSignals = OrderSignalsForMultiplexing(message);
 
-            sb.AppendLine($"/* ===== {message.Name} (ID {DiffFormat.Hex(message.ID)}, DLC {message.DLC}) ===== */");
+            string directionSuffix = options.TargetNode == null
+                ? string.Empty
+                : $", Direction: {(symbols.EmitPack && symbols.EmitUnpack ? "TX/RX" : symbols.EmitPack ? "TX" : "RX")}";
+            sb.AppendLine($"/* ===== {message.Name} (ID {DiffFormat.Hex(message.ID)}, DLC {message.DLC}{directionSuffix}) ===== */");
             sb.AppendLine($"#define {macro}_ID  {DiffFormat.Hex(message.ID)}u");
             sb.AppendLine($"#define {macro}_IS_EXTENDED {(message.IsExtID ? 1 : 0)}");
             sb.AppendLine($"#define {macro}_DLC {message.DLC}");
             sb.AppendLine();
+
+            if (options.IncludeValueTableEnums)
+                GenerateValueTableMacros(sb, macro, message, symbols);
 
             sb.AppendLine("typedef struct {");
             foreach (var signal in message.Signals)
@@ -94,35 +137,173 @@ namespace DbcWorkbench.Core.CodeGen
             sb.AppendLine($"}} {msg}_t;");
             sb.AppendLine();
 
-            sb.AppendLine($"static inline void {msg}_unpack({msg}_t* out, const uint8_t* data) {{");
-            sb.AppendLine("    (void)out;");
-            sb.AppendLine("    (void)data;");
-            sb.AppendLine($"    *out = ({msg}_t){{0}};");
-            foreach (var signal in orderedSignals)
-            {
-                string? condition = BuildMuxCondition(message, symbols, signal, "out->");
-                GenerateConditional(sb, condition, () => GenerateUnpackSignal(sb, message, symbols, signal, condition == null ? 4 : 8));
-            }
-            sb.AppendLine("}");
-            sb.AppendLine();
+            if (options.IncludeInitHelpers)
+                GenerateInitHelper(sb, msg, message, symbols);
 
-            sb.AppendLine($"static inline void {msg}_pack(uint8_t* data, const {msg}_t* in) {{");
-            sb.AppendLine("    (void)in;");
-            sb.AppendLine($"    for (int _i = 0; _i < {message.DLC}; _i++) data[_i] = 0;");
-            foreach (var signal in orderedSignals)
+            if (symbols.EmitUnpack)
             {
-                string? condition = BuildMuxCondition(message, symbols, signal, "in->");
-                GenerateConditional(sb, condition, () => GeneratePackSignal(sb, message, symbols, signal, condition == null ? 4 : 8));
+                sb.AppendLine($"static inline void {msg}_unpack({msg}_t* out, const uint8_t* data) {{");
+                sb.AppendLine("    (void)out;");
+                sb.AppendLine("    (void)data;");
+                sb.AppendLine($"    *out = ({msg}_t){{0}};");
+                foreach (var signal in orderedSignals)
+                {
+                    string? condition = BuildMuxCondition(message, symbols, signal, "out->");
+                    GenerateConditional(sb, condition, () => GenerateUnpackSignal(sb, message, symbols, signal, condition == null ? 4 : 8));
+                }
+                sb.AppendLine("}");
+                sb.AppendLine();
             }
-            sb.AppendLine("}");
-            sb.AppendLine();
 
-            if (includePhysical)
+            if (symbols.EmitPack)
+            {
+                sb.AppendLine($"static inline void {msg}_pack(uint8_t* data, const {msg}_t* in) {{");
+                sb.AppendLine("    (void)in;");
+                sb.AppendLine($"    for (int _i = 0; _i < {message.DLC}; _i++) data[_i] = 0;");
+                foreach (var signal in orderedSignals)
+                {
+                    string? condition = BuildMuxCondition(message, symbols, signal, "in->");
+                    GenerateConditional(sb, condition, () => GeneratePackSignal(sb, message, symbols, signal, condition == null ? 4 : 8));
+                }
+                sb.AppendLine("}");
+                sb.AppendLine();
+            }
+
+            if (options.IncludeE2EHooks)
+            {
+                E2ESignalPair e2e = DetectE2E(message);
+                if (e2e.HasAny)
+                    GenerateE2EHelpers(sb, msg, macro, message, symbols, e2e);
+            }
+
+            if (options.IncludePhysical)
             {
                 foreach (var signal in message.Signals)
                     GeneratePhysical(sb, msg, symbols.SignalIdentifiers[signal], signal, roundHelper);
             }
             sb.AppendLine();
+        }
+
+        private static void GenerateValueTableMacros(
+            StringBuilder sb,
+            string msgMacro,
+            Message message,
+            MessageSymbols symbols)
+        {
+            bool wroteAny = false;
+            foreach (Signal signal in message.Signals)
+            {
+                if (signal.ValueTableMap == null || signal.ValueTableMap.Count == 0) continue;
+                string sigMacro = symbols.SignalIdentifiers[signal].ToUpperInvariant();
+                var enumNames = new NameAllocator(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var kvp in signal.ValueTableMap.OrderBy(p => p.Key))
+                {
+                    string enumToken = enumNames.Allocate(kvp.Value).ToUpperInvariant();
+                    string literal = kvp.Key < 0
+                        ? $"({kvp.Key.ToString(CultureInfo.InvariantCulture)})"
+                        : $"{kvp.Key.ToString(CultureInfo.InvariantCulture)}u";
+                    sb.AppendLine($"#define {msgMacro}_{sigMacro}_{enumToken} {literal}");
+                    wroteAny = true;
+                }
+            }
+            if (wroteAny) sb.AppendLine();
+        }
+
+        private static void GenerateInitHelper(
+            StringBuilder sb,
+            string msg,
+            Message message,
+            MessageSymbols symbols)
+        {
+            sb.AppendLine($"static inline void {msg}_init({msg}_t* msg) {{");
+            sb.AppendLine($"    *msg = ({msg}_t){{0}};");
+            foreach (Signal signal in message.Signals)
+            {
+                if (!DbcPropertyHelper.TryGetStartValueRaw(signal, out double rawStart) || rawStart == 0)
+                    continue;
+                string field = symbols.SignalIdentifiers[signal];
+                string rawType = RawType(signal);
+                string valueLiteral = signal.ValueType switch
+                {
+                    DbcValueType.IEEEFloat => $"({rawType})0x{BitConverter.SingleToUInt32Bits((float)rawStart):X8}u",
+                    DbcValueType.IEEEDouble => $"({rawType})0x{BitConverter.DoubleToUInt64Bits(rawStart):X16}ull",
+                    DbcValueType.Signed => $"({rawType}){Math.Round(rawStart, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture)}",
+                    _ => $"({rawType}){Math.Max(0, Math.Round(rawStart, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture)}u",
+                };
+                sb.AppendLine($"    msg->{field} = {valueLiteral};");
+            }
+            sb.AppendLine("}");
+            sb.AppendLine();
+        }
+
+        private static void GenerateE2EHelpers(
+            StringBuilder sb,
+            string msg,
+            string macro,
+            Message message,
+            MessageSymbols symbols,
+            E2ESignalPair e2e)
+        {
+            if (e2e.CounterSignal != null)
+            {
+                ulong mask = e2e.CounterSignal.Length == 64 ? ulong.MaxValue : (1UL << e2e.CounterSignal.Length) - 1UL;
+                sb.AppendLine($"#define {macro}_E2E_COUNTER_MASK 0x{mask:X}u");
+            }
+
+            if (symbols.EmitPack)
+            {
+                sb.AppendLine($"static inline void {msg}_pack_e2e(uint8_t* data, {msg}_t* in, dbc_e2e_crc_fn_t crc_fn) {{");
+                sb.AppendLine($"    {msg}_pack(data, in);");
+                if (e2e.CrcSignal != null)
+                {
+                    string crcField = symbols.SignalIdentifiers[e2e.CrcSignal];
+                    string crcType = RawType(e2e.CrcSignal);
+                    sb.AppendLine("    if (crc_fn != NULL) {");
+                    sb.AppendLine($"        in->{crcField} = ({crcType})crc_fn(data, {macro}_DLC, {macro}_ID);");
+                    sb.AppendLine($"        {msg}_pack(data, in);");
+                    sb.AppendLine("    }");
+                }
+                else
+                {
+                    sb.AppendLine("    (void)crc_fn;");
+                }
+                sb.AppendLine("}");
+                sb.AppendLine();
+            }
+
+            if (symbols.EmitUnpack)
+            {
+                sb.AppendLine($"static inline bool {msg}_unpack_e2e({msg}_t* out, const uint8_t* data, dbc_e2e_crc_fn_t crc_fn) {{");
+                sb.AppendLine($"    {msg}_unpack(out, data);");
+                if (e2e.CrcSignal != null)
+                {
+                    string crcField = symbols.SignalIdentifiers[e2e.CrcSignal];
+                    string crcType = RawType(e2e.CrcSignal);
+                    sb.AppendLine("    if (crc_fn != NULL) {");
+                    sb.AppendLine($"        return out->{crcField} == ({crcType})crc_fn(data, {macro}_DLC, {macro}_ID);");
+                    sb.AppendLine("    }");
+                }
+                else
+                {
+                    sb.AppendLine("    (void)crc_fn;");
+                }
+                sb.AppendLine("    return true;");
+                sb.AppendLine("}");
+                sb.AppendLine();
+            }
+        }
+
+        private static E2ESignalPair DetectE2E(Message message)
+        {
+            Signal? crc = message.Signals.FirstOrDefault(s =>
+                s.Name.Contains("crc", StringComparison.OrdinalIgnoreCase)
+                || s.Name.Contains("checksum", StringComparison.OrdinalIgnoreCase));
+            Signal? counter = message.Signals.FirstOrDefault(s =>
+                s.Name.Contains("alive", StringComparison.OrdinalIgnoreCase)
+                || s.Name.Contains("counter", StringComparison.OrdinalIgnoreCase)
+                || s.Name.Contains("rolling", StringComparison.OrdinalIgnoreCase));
+            return new E2ESignalPair(crc, counter);
         }
 
         private static void GenerateConditional(StringBuilder sb, string? condition, Action body)
@@ -332,7 +513,7 @@ namespace DbcWorkbench.Core.CodeGen
             }
         }
 
-        private static List<MessageSymbols> BuildSymbols(Dbc dbc)
+        private static List<MessageSymbols> BuildSymbols(Dbc dbc, string? targetNode)
         {
             var messageNames = new NameAllocator(StringComparer.OrdinalIgnoreCase);
             var result = new List<MessageSymbols>();
@@ -340,21 +521,36 @@ namespace DbcWorkbench.Core.CodeGen
             {
                 if (message.DLC == 0 || message.Name == "VECTOR__INDEPENDENT_SIG_MSG") continue;
 
+                bool emitPack = true;
+                bool emitUnpack = true;
+                if (targetNode != null)
+                {
+                    emitPack = string.Equals(message.Transmitter, targetNode, StringComparison.Ordinal)
+                        || (message.AdditionalTransmitters?.Contains(targetNode, StringComparer.Ordinal) ?? false);
+                    emitUnpack = message.Signals.Any(s =>
+                        s.Receiver?.Contains(targetNode, StringComparer.Ordinal) ?? false);
+                    if (!emitPack && !emitUnpack) continue;
+                }
+
                 var signalNames = new NameAllocator(StringComparer.Ordinal);
                 var fields = new Dictionary<Signal, string>();
                 foreach (var signal in message.Signals)
                     fields.Add(signal, signalNames.Allocate(signal.Name));
-                result.Add(new MessageSymbols(message, messageNames.Allocate(message.Name), fields));
+                result.Add(new MessageSymbols(message, messageNames.Allocate(message.Name), fields, emitPack, emitUnpack));
             }
             return result;
         }
 
-        private static string BuildIncludeGuard(string dbcName)
+        private static string BuildIncludeGuard(string dbcName, string? targetNode)
         {
             string stem = Path.GetFileNameWithoutExtension(dbcName ?? string.Empty);
             string identifier = Sanitize(stem).ToUpperInvariant();
             if (identifier == "UNNAMED") identifier = "GEN";
-            return $"DBC_WORKBENCH_{identifier}_{StableHash(Path.GetFileName(dbcName)):X8}_H";
+            string nodePart = targetNode == null ? string.Empty : "_" + Sanitize(targetNode).ToUpperInvariant();
+            string hashKey = targetNode == null
+                ? Path.GetFileName(dbcName ?? string.Empty)
+                : $"{Path.GetFileName(dbcName ?? string.Empty)}:{targetNode}";
+            return $"DBC_WORKBENCH_{identifier}{nodePart}_{StableHash(hashKey):X8}_H";
         }
 
         private static uint StableHash(string? value)
@@ -401,8 +597,17 @@ namespace DbcWorkbench.Core.CodeGen
             return text.Contains('.') || text.Contains('E') || text.Contains('e') ? text : text + ".0";
         }
 
-        private sealed record MessageSymbols(Message Source, string Identifier,
-            Dictionary<Signal, string> SignalIdentifiers);
+        private sealed record MessageSymbols(
+            Message Source,
+            string Identifier,
+            Dictionary<Signal, string> SignalIdentifiers,
+            bool EmitPack,
+            bool EmitUnpack);
+
+        private sealed record E2ESignalPair(Signal? CrcSignal, Signal? CounterSignal)
+        {
+            public bool HasAny => CrcSignal != null || CounterSignal != null;
+        }
 
         private sealed class NameAllocator
         {

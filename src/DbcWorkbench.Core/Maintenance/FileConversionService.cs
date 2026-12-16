@@ -36,7 +36,14 @@ public sealed class FileConversionService
     public FileConversionResult ConvertExcelToDbc(
         string sourceExcelPath,
         string targetDbcPath,
-        TargetEncoding? outputEncoding = null)
+        TargetEncoding? outputEncoding = null) =>
+        ConvertExcelToDbc(sourceExcelPath, targetDbcPath, outputEncoding, template: null);
+
+    public FileConversionResult ConvertExcelToDbc(
+        string sourceExcelPath,
+        string targetDbcPath,
+        TargetEncoding? outputEncoding,
+        OemExcelMappingTemplate? template)
     {
         (string sourcePath, string targetPath) = ValidatePaths(
             sourceExcelPath,
@@ -44,9 +51,14 @@ public sealed class FileConversionService
             new[] { ".xlsx", ".xls" },
             new[] { ".dbc" });
 
-        Dbc dbc = _maintenanceService.ImportExcel(sourcePath);
-        string? sourceEncoding = WorkbookMetadata.ReadSourceDbcEncodingFromFile(sourcePath);
-        TargetEncoding resolvedEncoding = ResolveOutputEncoding(sourceEncoding, outputEncoding, dbc);
+        bool useOemTemplate = template is { IsStandardWorkbench: false };
+        Dbc dbc = useOemTemplate
+            ? OemExcelImporter.Import(sourcePath, template!)
+            : _maintenanceService.ImportExcel(sourcePath);
+        string? sourceEncoding = useOemTemplate ? null : WorkbookMetadata.ReadSourceDbcEncodingFromFile(sourcePath);
+        TargetEncoding resolvedEncoding = useOemTemplate && !outputEncoding.HasValue && ContainsNonAsciiText(dbc)
+            ? TargetEncoding.GBK
+            : ResolveOutputEncoding(sourceEncoding, outputEncoding, dbc);
         Dbc validated = WriteDbcAtomically(dbc, targetPath, resolvedEncoding);
         return CreateResult(
             sourcePath,

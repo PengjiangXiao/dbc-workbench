@@ -5,8 +5,38 @@ namespace DbcWorkbench.Core.Test
 {
     public class CliTests
     {
-        private static readonly string Dotnet = Environment.ProcessPath
-            ?? throw new InvalidOperationException("Cannot locate the current dotnet test host.");
+        private static readonly string Dotnet = ResolveDotnetHost();
+
+        private static string ResolveDotnetHost()
+        {
+            foreach (string envVar in new[] { "DOTNET_HOST_PATH", "DBC_WORKBENCH_DOTNET" })
+            {
+                string? candidate = Environment.GetEnvironmentVariable(envVar);
+                if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+                    return candidate;
+            }
+
+            string? dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+            if (!string.IsNullOrWhiteSpace(dotnetRoot))
+            {
+                string candidate = Path.Combine(dotnetRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+
+            string? processPath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(processPath))
+            {
+                string fileName = Path.GetFileName(processPath);
+                if (string.Equals(fileName, "dotnet.exe", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(fileName, "dotnet", StringComparison.OrdinalIgnoreCase))
+                {
+                    return processPath;
+                }
+            }
+
+            return "dotnet";
+        }
         private static readonly string RepositoryRoot = FindRepositoryRoot();
         private static readonly string BuildConfiguration = GetBuildConfiguration();
         private static readonly string CliProject = Path.Combine(

@@ -1,0 +1,52 @@
+<UserControl x:Class="DbcWorkbench.App.Controls.SignalPlotControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource SurfaceBrush}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="10,6" Background="{DynamicResource SurfaceSubtleBrush}">
+            <StackPanel>
+                <WrapPanel x:Name="LegendPanel" VerticalAlignment="Center" />
+                <Border Margin="0,5,0,0" Padding="8,4" Background="{DynamicResource BadgeBgBrush}" CornerRadius="5">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CrosshairReadoutText"
+                                   Text="滚轮缩放时间轴 · 拖拽平移 · 悬停查看精确信号读数"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="ResetZoomButton"
+                                Grid.Column="1"
+                                Style="{StaticResource PillButtonStyle}"
+                                Height="22"
+                                Padding="8,0"
+                                Margin="8,0,0,0"
+                                Content="重置缩放"
+                                Visibility="Collapsed"
+                                Click="ResetZoomButton_Click" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <Canvas x:Name="PlotCanvas"
+                Grid.Row="1"
+                Background="{DynamicResource CanvasBgBrush}"
+                ClipToBounds="True"
+                SizeChanged="PlotCanvas_SizeChanged"
+                MouseMove="PlotCanvas_MouseMove"
+                MouseLeave="PlotCanvas_MouseLeave"
+                MouseWheel="PlotCanvas_MouseWheel"
+                MouseLeftButtonDown="PlotCanvas_MouseLeftButtonDown"
+                MouseLeftButtonUp="PlotCanvas_MouseLeftButtonUp" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,88 @@
+VERSION ""
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: ADAS_ECU RADAR_F CAM_F ESP
+
+BO_ 304 ADAS_Control_FD: 16 ADAS_ECU
+ SG_ CRC8_Ctrl : 0|8@1+ (1,0) [0|255] "" ESP
+ SG_ AliveCounter_Ctrl : 8|4@1+ (1,0) [0|15] "" ESP
+ SG_ AccEnable : 12|1@1+ (1,0) [0|1] "" ESP
+ SG_ AebEnable : 13|1@1+ (1,0) [0|1] "" ESP
+ SG_ TargetAccel : 16|32@1+ (1,0) [-20|20] "m/s2" ESP
+ SG_ SteeringAngleReq : 48|16@1- (0.1,0) [-780|780] "deg" ESP
+
+BO_ 608 RADAR_Objects_FD: 64 RADAR_F
+ SG_ Obj0_Valid : 0|1@1+ (1,0) [0|1] "" ADAS_ECU
+ SG_ Obj0_DistX : 8|16@1+ (0.05,0) [0|300] "m" ADAS_ECU
+ SG_ Obj0_DistY : 24|16@1- (0.05,0) [-100|100] "m" ADAS_ECU
+ SG_ Obj0_RelVelX : 40|16@1- (0.05,0) [-150|150] "m/s" ADAS_ECU
+ SG_ Obj1_Valid : 64|1@1+ (1,0) [0|1] "" ADAS_ECU
+ SG_ Obj1_DistX : 72|16@1+ (0.05,0) [0|300] "m" ADAS_ECU
+ SG_ Obj1_DistY : 88|16@1- (0.05,0) [-100|100] "m" ADAS_ECU
+ SG_ Obj1_RelVelX : 104|16@1- (0.05,0) [-150|150] "m/s" ADAS_ECU
+ SG_ FrameTimestamp : 256|32@1+ (1,0) [0|4294967295] "ms" ADAS_ECU
+ SG_ RadarStatus : 480|8@1+ (1,0) [0|255] "" ADAS_ECU
+
+BO_ 624 CAM_LaneModel_FD: 32 CAM_F
+ SG_ LaneLeftValid : 0|1@1+ (1,0) [0|1] "" ADAS_ECU
+ SG_ LaneRightValid : 1|1@1+ (1,0) [0|1] "" ADAS_ECU
+ SG_ LaneOffsetC0 : 32|32@1+ (1,0) [-10|10] "m" ADAS_ECU
+ SG_ LaneHeadingC1 : 64|32@1+ (1,0) [-1|1] "rad" ADAS_ECU
+ SG_ LaneCurvatureC2 : 96|32@1+ (1,0) [-0.1|0.1] "1/m" ADAS_ECU
+
+SIG_GROUP_ 304 E2E_Group 1 : CRC8_Ctrl AliveCounter_Ctrl;
+
+CM_ BO_ 304 "智驾纵向与横向控制指令 (CAN FD 16B)";
+CM_ BO_ 608 "前向毫米波雷达目标列表 (CAN FD 64B)";
+CM_ BO_ 624 "前视摄像头车道线模型 (CAN FD 32B)";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "VFrameFormat" "StandardCAN";
+BA_ "GenMsgCycleTime" BO_ 304 20;
+BA_ "VFrameFormat" BO_ 304 "StandardCAN_FD";
+BA_ "GenMsgCycleTime" BO_ 608 40;
+BA_ "VFrameFormat" BO_ 608 "StandardCAN_FD";
+BA_ "GenMsgCycleTime" BO_ 624 50;
+BA_ "VFrameFormat" BO_ 624 "StandardCAN_FD";
+
+VAL_ 304 AccEnable 0 "Disable" 1 "Enable" ;
+VAL_ 304 AebEnable 0 "Disable" 1 "Enable" ;
+VAL_ 608 RadarStatus 0 "Init" 1 "Normal" 2 "Blocked" 3 "Fault" ;
+
+SIG_VALTYPE_ 304 TargetAccel : 1;
+SIG_VALTYPE_ 624 LaneOffsetC0 : 1;
+SIG_VALTYPE_ 624 LaneHeadingC1 : 1;
+SIG_VALTYPE_ 624 LaneCurvatureC2 : 1;

@@ -199,12 +199,16 @@ static int RunGenC(string[] a)
 {
     if (a.Length < 1)
     {
-        Console.Error.WriteLine("用法：dbc-workbench gen-c <dbc> [--out 目录] [--no-phys]");
+        Console.Error.WriteLine("用法：dbc-workbench gen-c <dbc> [--out 目录] [--no-phys] [--node 节点名] [--enums] [--init] [--e2e]");
         return 1;
     }
     string dbcPath = a[0];
     string outDir = ".";
     bool includePhys = true;
+    string? targetNode = null;
+    bool includeEnums = false;
+    bool includeInit = false;
+    bool includeE2E = false;
     for (int i = 1; i < a.Length; i++)
     {
         switch (a[i])
@@ -216,6 +220,19 @@ static int RunGenC(string[] a)
             case "--no-phys":
                 includePhys = false;
                 break;
+            case "--node":
+                if (i + 1 >= a.Length) return Fail("--node 后缺少节点名");
+                targetNode = a[++i];
+                break;
+            case "--enums":
+                includeEnums = true;
+                break;
+            case "--init":
+                includeInit = true;
+                break;
+            case "--e2e":
+                includeE2E = true;
+                break;
             default:
                 return Fail($"未知参数：{a[i]}");
         }
@@ -226,7 +243,14 @@ static int RunGenC(string[] a)
     try
     {
         var dbc = ParseDbcStrict(dbcPath);
-        code = CGenerator.Generate(dbc, Path.GetFileName(dbcPath), includePhys);
+        code = CGenerator.Generate(dbc, Path.GetFileName(dbcPath), new CGeneratorOptions
+        {
+            IncludePhysical = includePhys,
+            TargetNode = targetNode,
+            IncludeValueTableEnums = includeEnums,
+            IncludeInitHelpers = includeInit,
+            IncludeE2EHooks = includeE2E,
+        });
     }
     catch (Exception ex)
     {
@@ -234,7 +258,8 @@ static int RunGenC(string[] a)
     }
 
     Directory.CreateDirectory(outDir);
-    string outPath = Path.Combine(outDir, Path.GetFileNameWithoutExtension(dbcPath) + ".h");
+    string suffix = string.IsNullOrWhiteSpace(targetNode) ? string.Empty : $"_{targetNode.Trim()}";
+    string outPath = Path.Combine(outDir, Path.GetFileNameWithoutExtension(dbcPath) + suffix + ".h");
     File.WriteAllText(outPath, code, new System.Text.UTF8Encoding(false));
     Console.WriteLine($"已生成 C 头文件：{outPath}");
     return 0;
@@ -741,7 +766,7 @@ static void PrintTopUsage()
     Console.WriteLine("子命令：");
     Console.WriteLine("  diff    <旧.dbc> <新.dbc> [--md p] [--xlsx p] [--no-expand]   版本语义对比");
     Console.WriteLine("  check   <dbc> [--md p]                                        DBC 体检/DRC");
-    Console.WriteLine("  gen-c   <dbc> [--out dir] [--no-phys]                         DBC→C 代码生成");
+    Console.WriteLine("  gen-c   <dbc> [--out dir] [--no-phys] [--node ECU] [--enums] [--init] [--e2e]  DBC→C 代码生成");
     Console.WriteLine("  export  <dbc> [--md p] [--node 名]                            单文件导出");
     Console.WriteLine("  excel-import <xlsx> --out <dbc> [--encoding auto|UTF_8|UTF-8|GB18030|GBK]");
     Console.WriteLine("  excel-export <dbc> --out <xlsx>                               DBC→Excel");

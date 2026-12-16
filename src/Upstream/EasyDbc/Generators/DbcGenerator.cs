@@ -110,6 +110,7 @@ namespace EasyDbc.Generators
             WriteBitTiming(dbc, writer);
             WriteNodes(dbc, writer);
             WriteMessages(dbc, writer);
+            WriteExtraMessageTransmitters(dbc, writer);
             WriteSignalGroups(dbc, writer);
             //WriteEnvironmentVariables(dbc, writer);
             WriteMessageComments(dbc, writer);
@@ -431,6 +432,37 @@ namespace EasyDbc.Generators
                 }
             }
             writer.WriteLine("");
+        }
+
+        private static void WriteExtraMessageTransmitters(Dbc dbc, TextWriter writer)
+        {
+            var hasExtraTransmitters = false;
+            foreach (var message in dbc.Messages)
+            {
+                if (message.AdditionalTransmitters == null || message.AdditionalTransmitters.Length == 0)
+                {
+                    continue;
+                }
+
+                var transmitters = message.AdditionalTransmitters
+                    .Where(name => !string.IsNullOrWhiteSpace(name))
+                    .Select(name => name.Trim())
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                if (transmitters.Length == 0)
+                {
+                    continue;
+                }
+
+                uint messageId = message.IsExtID ? message.ID | 0x80000000 : message.ID;
+                writer.WriteLine($"BO_TX_BU_ {messageId} : {string.Join(",", transmitters)};");
+                hasExtraTransmitters = true;
+            }
+
+            if (hasExtraTransmitters)
+            {
+                writer.WriteLine("");
+            }
         }
 
         private static void WriteSignalGroups(Dbc dbc, TextWriter writer)

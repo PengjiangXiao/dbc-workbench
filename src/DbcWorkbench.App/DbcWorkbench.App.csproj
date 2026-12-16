@@ -17,5 +17,8 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\DBCWorkbench.ico" />
+    <Content Include="..\..\samples\*.dbc" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\*.asc" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\*.csv" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

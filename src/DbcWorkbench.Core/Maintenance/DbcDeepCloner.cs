@@ -171,7 +171,7 @@ internal static class DbcDeepCloner
 
     private static CustomPropertyDefinition CloneDefinition(CustomPropertyDefinition source)
     {
-        var clone = new CustomPropertyDefinition(null!)
+        var clone = new CustomPropertyDefinition(new EasyDbc.Observers.SilentFailureObserver())
         {
             Name = source.Name,
             DataType = source.DataType,

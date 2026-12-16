@@ -18,9 +18,18 @@ public sealed record WorkspaceSnapshot(
     string? FilePath);
 public sealed record PreparedSave(WorkspaceSnapshot Snapshot, Dbc ReparsedDocument, SaveOutcome Outcome);
 
+internal sealed record WorkspaceHistoryEntry(
+    Dbc Document,
+    uint? SelectedMessageId,
+    bool SelectedMessageIsExtended,
+    bool IsDirty);
+
 public sealed class StudioWorkspace
 {
+    private const int MaxUndoDepth = 50;
     private long _revision;
+    private readonly List<WorkspaceHistoryEntry> _undoStack = new();
+    private readonly List<WorkspaceHistoryEntry> _redoStack = new();
 
     public StudioWorkspace()
     {
@@ -32,6 +41,8 @@ public sealed class StudioWorkspace
     public Message? SelectedMessage { get; private set; }
     public string? FilePath { get; private set; }
     public bool IsDirty { get; private set; }
+    public bool CanUndo => _undoStack.Count > 0;
+    public bool CanRedo => _redoStack.Count > 0;
 
     public void NewDocument()
     {
@@ -39,6 +50,7 @@ public sealed class StudioWorkspace
         SelectedMessage = null;
         FilePath = null;
         IsDirty = false;
+        ClearHistory();
         _revision++;
     }
 
@@ -59,6 +71,7 @@ public sealed class StudioWorkspace
         SelectedMessage = Document.Messages.FirstOrDefault();
         FilePath = Path.GetFullPath(path);
         IsDirty = false;
+        ClearHistory();
         _revision++;
     }
 
@@ -70,6 +83,7 @@ public sealed class StudioWorkspace
         SelectedMessage = Document.Messages.FirstOrDefault();
         FilePath = null;
         IsDirty = true;
+        ClearHistory();
         _revision++;
     }
 
@@ -80,24 +94,183 @@ public sealed class StudioWorkspace
         SelectedMessage = message;
     }
 
+    public void AddNode(string name, string comment = "")
+    {
+        ApplyEdit(
+            DbcDocumentEditor.AddNode(Document, name, comment),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
+    public void UpdateNode(string existingName, string newName, string comment = "")
+    {
+        ApplyEdit(
+            DbcDocumentEditor.UpdateNode(Document, existingName, newName, comment),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
+    public void DeleteNode(string name)
+    {
+        ApplyEdit(
+            DbcDocumentEditor.DeleteNode(Document, name),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
     public void AddMessage(DbcMessageDefinition definition)
     {
-        Document = DbcDocumentEditor.AddMessage(Document, definition);
-        SelectedMessage = Document.Messages.Single(message =>
-            message.ID == definition.Id && message.IsExtID == definition.IsExtended);
-        IsDirty = true;
-        _revision++;
+        ApplyEdit(
+            DbcDocumentEditor.AddMessage(Document, definition),
+            definition.Id,
+            definition.IsExtended);
+    }
+
+    public void UpdateMessage(uint originalId, bool originalIsExtended, DbcMessageDefinition definition)
+    {
+        ApplyEdit(
+            DbcDocumentEditor.UpdateMessage(Document, originalId, originalIsExtended, definition),
+            definition.Id,
+            definition.IsExtended);
+    }
+
+    public void DeleteMessage(uint messageId, bool isExtended)
+    {
+        Dbc next = DbcDocumentEditor.DeleteMessage(Document, messageId, isExtended);
+        Message? fallback = next.Messages.FirstOrDefault();
+        ApplyEdit(next, fallback?.ID, fallback?.IsExtID ?? false);
+    }
+
+    public void DuplicateMessage(uint messageId, bool isExtended)
+    {
+        var previousKeys = Document.Messages
+            .Select(m => (m.ID, m.IsExtID))
+            .ToHashSet();
+        Dbc next = DbcDocumentEditor.DuplicateMessage(Document, messageId, isExtended);
+        Message added = next.Messages.Last(m => !previousKeys.Contains((m.ID, m.IsExtID)));
+        ApplyEdit(next, added.ID, added.IsExtID);
     }
 
     public void AddSignal(DbcSignalDefinition definition)
     {
         Message selected = SelectedMessage
             ?? throw new InvalidOperationException("请先选择要添加信号的报文");
-        Document = DbcDocumentEditor.AddSignal(Document, selected.ID, selected.IsExtID, definition);
-        SelectedMessage = Document.Messages.Single(message =>
-            message.ID == selected.ID && message.IsExtID == selected.IsExtID);
-        IsDirty = true;
-        _revision++;
+        ApplyEdit(
+            DbcDocumentEditor.AddSignal(Document, selected.ID, selected.IsExtID, definition),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void UpdateSignal(string originalSignalName, DbcSignalDefinition definition)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.UpdateSignal(Document, selected.ID, selected.IsExtID, originalSignalName, definition),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void DeleteSignal(string signalName)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.DeleteSignal(Document, selected.ID, selected.IsExtID, signalName),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void DuplicateSignal(string signalName)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.DuplicateSignal(Document, selected.ID, selected.IsExtID, signalName),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void AddSignalGroup(DbcSignalGroupDefinition definition)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.AddSignalGroup(Document, selected.ID, selected.IsExtID, definition),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void UpdateSignalGroup(string originalGroupName, DbcSignalGroupDefinition definition)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.UpdateSignalGroup(Document, selected.ID, selected.IsExtID, originalGroupName, definition),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void DeleteSignalGroup(string groupName)
+    {
+        Message selected = SelectedMessage
+            ?? throw new InvalidOperationException("请先选择报文");
+        ApplyEdit(
+            DbcDocumentEditor.DeleteSignalGroup(Document, selected.ID, selected.IsExtID, groupName),
+            selected.ID,
+            selected.IsExtID);
+    }
+
+    public void SetCustomPropertyValue(
+        DbcPropertyScope scope,
+        string propertyName,
+        string valueText,
+        string? nodeName = null,
+        uint? messageId = null,
+        bool? isExtended = null,
+        string? signalName = null)
+    {
+        ApplyEdit(
+            DbcDocumentEditor.SetCustomPropertyValue(
+                Document, scope, propertyName, valueText, nodeName, messageId, isExtended, signalName),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
+    public void AddCustomPropertyDefinition(DbcPropertyScope scope, DbcCustomPropertySpec spec)
+    {
+        ApplyEdit(
+            DbcDocumentEditor.AddCustomPropertyDefinition(Document, scope, spec),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
+    public void RemoveCustomPropertyDefinition(DbcPropertyScope scope, string propertyName)
+    {
+        ApplyEdit(
+            DbcDocumentEditor.RemoveCustomPropertyDefinition(Document, scope, propertyName),
+            SelectedMessage?.ID,
+            SelectedMessage?.IsExtID ?? false);
+    }
+
+    public bool Undo()
+    {
+        if (_undoStack.Count == 0) return false;
+        _redoStack.Add(CaptureHistoryEntry());
+        WorkspaceHistoryEntry entry = _undoStack[^1];
+        _undoStack.RemoveAt(_undoStack.Count - 1);
+        RestoreHistoryEntry(entry);
+        return true;
+    }
+
+    public bool Redo()
+    {
+        if (_redoStack.Count == 0) return false;
+        _undoStack.Add(CaptureHistoryEntry());
+        WorkspaceHistoryEntry entry = _redoStack[^1];
+        _redoStack.RemoveAt(_redoStack.Count - 1);
+        RestoreHistoryEntry(entry);
+        return true;
     }
 
     public SaveOutcome Save(string? path = null)
@@ -164,6 +337,56 @@ public sealed class StudioWorkspace
         _revision++;
     }
 
+    public DecodedFrame Decode(string canId, bool isExtended, string data)
+    {
+        uint parsedId = FrameDecoder.ParseCanId(canId, isExtended);
+        return FrameDecoder.Decode(Document, parsedId, isExtended, data);
+    }
+
+    public EncodedFrame Encode(uint canId, bool isExtended, IReadOnlyDictionary<string, double> physicalValues)
+        => FrameEncoder.Encode(Document, canId, isExtended, physicalValues);
+
+    private void ApplyEdit(Dbc nextDocument, uint? nextSelectedMessageId, bool nextSelectedExtended)
+    {
+        _undoStack.Add(CaptureHistoryEntry());
+        if (_undoStack.Count > MaxUndoDepth)
+            _undoStack.RemoveAt(0);
+        _redoStack.Clear();
+
+        Document = nextDocument;
+        SelectedMessage = nextSelectedMessageId.HasValue
+            ? Document.Messages.SingleOrDefault(message =>
+                message.ID == nextSelectedMessageId.Value
+                && message.IsExtID == nextSelectedExtended)
+            : null;
+        IsDirty = true;
+        _revision++;
+    }
+
+    private WorkspaceHistoryEntry CaptureHistoryEntry() => new(
+        Document,
+        SelectedMessage?.ID,
+        SelectedMessage?.IsExtID ?? false,
+        IsDirty);
+
+    private void RestoreHistoryEntry(WorkspaceHistoryEntry entry)
+    {
+        Document = entry.Document;
+        SelectedMessage = entry.SelectedMessageId.HasValue
+            ? Document.Messages.SingleOrDefault(message =>
+                message.ID == entry.SelectedMessageId.Value
+                && message.IsExtID == entry.SelectedMessageIsExtended)
+            : Document.Messages.FirstOrDefault();
+        IsDirty = entry.IsDirty;
+        _revision++;
+    }
+
+    private void ClearHistory()
+    {
+        _undoStack.Clear();
+        _redoStack.Clear();
+    }
+
     private void EnsureRevision(long expectedRevision)
     {
         if (_revision != expectedRevision)
@@ -209,11 +432,5 @@ public sealed class StudioWorkspace
             if (File.Exists(temporaryPath))
                 File.Delete(temporaryPath);
         }
-    }
-
-    public DecodedFrame Decode(string canId, bool isExtended, string data)
-    {
-        uint parsedId = FrameDecoder.ParseCanId(canId, isExtended);
-        return FrameDecoder.Decode(Document, parsedId, isExtended, data);
     }
 }

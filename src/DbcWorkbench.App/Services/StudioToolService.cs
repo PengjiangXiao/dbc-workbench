@@ -18,10 +18,16 @@ public sealed class StudioToolService
     public CheckReport Check(string path) => DbcChecker.Check(DbcFileLoader.Load(path));
 
     public string GenerateC(string path, bool includePhysical)
+        => GenerateC(path, new CGeneratorOptions { IncludePhysical = includePhysical });
+
+    public string GenerateC(string path, CGeneratorOptions options)
     {
         var dbc = DbcFileLoader.Load(path);
-        return CGenerator.Generate(dbc, Path.GetFileName(path), includePhysical);
+        return CGenerator.Generate(dbc, Path.GetFileName(path), options);
     }
+
+    public string GenerateC(EasyDbc.Models.Dbc dbc, string dbcName, CGeneratorOptions options)
+        => CGenerator.Generate(dbc, dbcName, options);
 
     public string Export(string path, string? nodeName)
     {

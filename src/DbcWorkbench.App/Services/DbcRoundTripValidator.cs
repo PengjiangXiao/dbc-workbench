@@ -21,6 +21,8 @@ internal static class DbcRoundTripValidator
             losses.Add("信号自定义属性");
         if (!SignalGroupsEqual(original.Messages, reparsed.Messages))
             losses.Add("信号组");
+        if (!AdditionalTransmittersEqual(original.Messages, reparsed.Messages))
+            losses.Add("附加发送节点");
         if (!EnvironmentVariablesEqual(original.EnvironmentVariables, reparsed.EnvironmentVariables))
             losses.Add("环境变量");
         if (!PropertyCollectionsEqual(original.GlobalProperties, reparsed.GlobalProperties))
@@ -86,6 +88,30 @@ internal static class DbcRoundTripValidator
                 if (index < 0) return false;
                 unmatched.RemoveAt(index);
             }
+        }
+        return true;
+    }
+
+    private static bool AdditionalTransmittersEqual(IEnumerable<Message> first, IEnumerable<Message> second)
+    {
+        var secondByKey = second.ToDictionary(MessageKey);
+        foreach (Message message in first)
+        {
+            if (!secondByKey.TryGetValue(MessageKey(message), out Message? match))
+                return false;
+
+            string[] firstExtra = (message.AdditionalTransmitters ?? Array.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            string[] secondExtra = (match.AdditionalTransmitters ?? Array.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            if (!firstExtra.SequenceEqual(secondExtra, StringComparer.Ordinal))
+                return false;
         }
         return true;
     }

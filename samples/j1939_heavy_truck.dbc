@@ -1,0 +1,74 @@
+VERSION ""
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: ECM TCM EBS IC
+
+BO_ 2364540160 EEC1: 8 ECM
+ SG_ EngineTorqueMode : 0|4@1+ (1,0) [0|15] "" TCM,IC
+ SG_ DriverDemandTorque : 8|8@1+ (1,-125) [-125|125] "%" TCM,EBS
+ SG_ ActualEngineTorque : 16|8@1+ (1,-125) [-125|125] "%" TCM,EBS,IC
+ SG_ EngineSpeed : 24|16@1+ (0.125,0) [0|8031.875] "rpm" TCM,EBS,IC
+ SG_ SourceAddressCtrl : 40|8@1+ (1,0) [0|255] "" TCM
+
+BO_ 2566844928 CCVS1: 8 ECM
+ SG_ WheelBasedVehicleSpeed : 8|16@1+ (0.00390625,0) [0|250.996] "km/h" TCM,EBS,IC
+ SG_ CruiseControlActive : 24|2@1+ (1,0) [0|3] "" IC
+ SG_ BrakeSwitch : 28|2@1+ (1,0) [0|3] "" TCM,EBS
+ SG_ ClutchSwitch : 30|2@1+ (1,0) [0|3] "" TCM
+
+BO_ 2566847488 DM1_MuxFrame: 8 EBS
+ SG_ MuxSelector M : 0|8@1+ (1,0) [0|255] "" IC
+ SG_ LampStatus m0 : 8|8@1+ (1,0) [0|255] "" IC
+ SG_ ActiveSpn m0 : 16|19@1+ (1,0) [0|524287] "" IC
+ SG_ FmiCode m0 : 35|5@1+ (1,0) [0|31] "" IC
+ SG_ FreezeFrameSpeed m1 : 8|16@1+ (0.01,0) [0|655.35] "km/h" IC
+ SG_ FreezeFramePressure m1 : 24|16@1+ (0.5,0) [0|32767.5] "kPa" IC
+
+CM_ BO_ 2364540160 "J1939 PGN 61444 Electronic Engine Controller 1";
+CM_ BO_ 2566844928 "J1939 PGN 65265 Cruise Control / Vehicle Speed 1";
+CM_ BO_ 2566847488 "J1939 诊断多路复用报文示例";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "VFrameFormat" "ExtendedCAN";
+BA_ "GenMsgCycleTime" BO_ 2364540160 10;
+BA_ "VFrameFormat" BO_ 2364540160 "J1939PG";
+BA_ "GenMsgCycleTime" BO_ 2566844928 100;
+BA_ "VFrameFormat" BO_ 2566844928 "J1939PG";
+BA_ "GenMsgCycleTime" BO_ 2566847488 1000;
+BA_ "VFrameFormat" BO_ 2566847488 "J1939PG";
+
+VAL_ 2364540160 EngineTorqueMode 0 "LowIdle" 1 "AcceleratorPedal" 2 "CruiseControl" 3 "PTO" ;
+VAL_ 2566844928 CruiseControlActive 0 "Off" 1 "On" 2 "Error" 3 "NotAvailable" ;

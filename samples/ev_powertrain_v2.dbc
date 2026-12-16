@@ -1,0 +1,103 @@
+VERSION ""
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: VCU BMS MCU OBC IC TBOX
+
+BO_ 256 VCU_Status: 8 VCU
+ SG_ VehicleSpeed : 0|16@1+ (0.05,0) [0|400] "km/h" IC,MCU,TBOX
+ SG_ GearPosition : 16|4@1+ (1,0) [0|15] "" IC,MCU
+ SG_ ReadyFlag : 20|1@1+ (1,0) [0|1] "" IC,BMS,MCU
+ SG_ FaultLevel : 21|3@1+ (1,0) [0|7] "" IC,BMS
+ SG_ AccelPedal : 24|8@1+ (0.4,0) [0|100] "%" MCU,IC
+ SG_ RegenLevel : 40|3@1+ (1,0) [0|7] "" MCU,IC
+
+BO_ 272 VCU_TorqueCmd: 8 VCU
+ SG_ TargetTorque : 7|16@0- (0.1,0) [-3200|3200] "Nm" MCU
+ SG_ TorqueLimitMax : 23|16@0+ (0.1,0) [0|3200] "Nm" MCU
+ SG_ DriveMode : 32|3@1+ (1,0) [0|7] "" MCU,IC
+ SG_ AliveCounter : 48|4@1+ (1,0) [0|15] "" MCU
+ SG_ Checksum : 56|8@1+ (1,0) [0|255] "" MCU
+
+BO_ 384 BMS_PackStatus: 8 BMS
+ SG_ PackVoltage : 0|16@1+ (0.1,0) [0|1000] "V" VCU,IC,OBC
+ SG_ PackCurrent : 16|16@1- (0.1,0) [-1000|1000] "A" VCU,IC,OBC
+ SG_ PackSOC : 32|8@1+ (0.5,0) [0|100] "%" VCU,IC,OBC,TBOX
+ SG_ MaxCellTemp : 40|8@1+ (1,-40) [-40|215] "degC" VCU,IC
+ SG_ ChargeState : 48|3@1+ (1,0) [0|7] "" VCU,OBC,IC
+ SG_ ContactorClosed : 51|1@1+ (1,0) [0|1] "" VCU,MCU
+
+BO_ 400 MCU_MotorState: 8 MCU
+ SG_ MotorSpeed : 7|16@0- (1,0) [-20000|20000] "rpm" VCU,IC
+ SG_ MotorTorque : 23|16@0- (0.1,0) [-3200|3200] "Nm" VCU,IC
+ SG_ InverterTemp : 32|8@1+ (1,-40) [-40|215] "degC" VCU,IC
+ SG_ MotorTemp : 40|8@1+ (1,-40) [-40|215] "degC" VCU,IC
+
+BO_ 512 OBC_ChargerStatus: 8 OBC
+ SG_ OutputVoltage : 0|16@1+ (0.1,0) [0|1000] "V" BMS,VCU
+ SG_ OutputCurrent : 16|16@1+ (0.1,0) [0|200] "A" BMS,VCU
+ SG_ ChargerState : 32|4@1+ (1,0) [0|15] "" BMS,VCU,IC
+
+BO_ 528 IC_DisplayInfo: 8 IC
+ SG_ Odometer : 0|24@1+ (0.1,0) [0|1677721.5] "km" VCU,TBOX
+ SG_ RangeRemaining : 24|12@1+ (1,0) [0|4095] "km" VCU,TBOX
+
+BO_ 768 TBOX_RemoteCtrl: 8 TBOX
+ SG_ RemoteAcCmd : 0|2@1+ (1,0) [0|3] "" VCU
+ SG_ RemoteLockCmd : 2|2@1+ (1,0) [0|3] "" VCU
+
+CM_ BU_ TBOX "远程通信终端 Telematics Box";
+CM_ BO_ 256 "VCU 整车状态与能量回收信号 (v2 升级)";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ SG_ "GenSigStartValue" FLOAT 0 0;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "GenSigStartValue" 0;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "GenMsgCycleTime" BO_ 272 10;
+BA_ "GenMsgCycleTime" BO_ 384 50;
+BA_ "GenMsgCycleTime" BO_ 400 20;
+BA_ "GenMsgCycleTime" BO_ 512 100;
+BA_ "GenMsgCycleTime" BO_ 528 200;
+BA_ "GenMsgCycleTime" BO_ 768 1000;
+BA_ "GenSigStartValue" SG_ 384 MaxCellTemp 40;
+BA_ "GenSigStartValue" SG_ 400 InverterTemp 40;
+BA_ "GenSigStartValue" SG_ 400 MotorTemp 40;
+
+VAL_ 256 GearPosition 0 "P" 1 "R" 2 "N" 3 "D" 4 "S" 5 "L" ;
+VAL_ 256 ReadyFlag 0 "NotReady" 1 "Ready" ;
+VAL_ 256 FaultLevel 0 "Normal" 1 "Warning" 2 "Derating" 3 "Shutdown" ;
+VAL_ 272 DriveMode 0 "Eco" 1 "Normal" 2 "Sport" 3 "Snow" ;
+VAL_ 384 ChargeState 0 "Idle" 1 "AC_Charging" 2 "DC_Charging" 3 "Complete" 4 "Fault" ;
+VAL_ 512 ChargerState 0 "Standby" 1 "Precharge" 2 "Charging" 3 "Stop" 4 "Error" ;
+VAL_ 768 RemoteAcCmd 0 "NoAction" 1 "CoolingOn" 2 "HeatingOn" 3 "Off" ;
