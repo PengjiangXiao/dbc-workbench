@@ -130,16 +130,43 @@ namespace DbcWorkbench.Core.Test
             string targetPath = Path.Combine(directory, "existing.xlsx");
             string temporaryPath = Path.Combine(directory, ".existing.test.tmp.xlsx");
             const string sentinel = "existing report must survive";
-            File.WriteAllText(targetPath, sentinel);
 
             try
             {
-                using (var targetLock = new FileStream(
-                    targetPath,
-                    FileMode.Open,
-                    FileAccess.ReadWrite,
-                    FileShare.None))
+                if (OperatingSystem.IsWindows())
                 {
+                    File.WriteAllText(targetPath, sentinel);
+                    using (var targetLock = new FileStream(
+                        targetPath,
+                        FileMode.Open,
+                        FileAccess.ReadWrite,
+                        FileShare.None))
+                    {
+                        Exception exception = Assert.Catch<Exception>(() => AtomicFileWriter.Write(
+                            targetPath,
+                            temporaryPath,
+                            output =>
+                            {
+                                using var writer = new StreamWriter(output, leaveOpen: true);
+                                writer.Write("replacement report");
+                            }))!;
+                        Assert.That(
+                            exception,
+                            Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+                    }
+
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(File.ReadAllText(targetPath), Is.EqualTo(sentinel));
+                        Assert.That(File.Exists(temporaryPath), Is.False);
+                    });
+                }
+                else
+                {
+                    Directory.CreateDirectory(targetPath);
+                    string nestedSentinel = Path.Combine(targetPath, "sentinel.txt");
+                    File.WriteAllText(nestedSentinel, sentinel);
+
                     Exception exception = Assert.Catch<Exception>(() => AtomicFileWriter.Write(
                         targetPath,
                         temporaryPath,
@@ -151,13 +178,14 @@ namespace DbcWorkbench.Core.Test
                     Assert.That(
                         exception,
                         Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
-                }
 
-                Assert.Multiple(() =>
-                {
-                    Assert.That(File.ReadAllText(targetPath), Is.EqualTo(sentinel));
-                    Assert.That(File.Exists(temporaryPath), Is.False);
-                });
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(Directory.Exists(targetPath), Is.True);
+                        Assert.That(File.ReadAllText(nestedSentinel), Is.EqualTo(sentinel));
+                        Assert.That(File.Exists(temporaryPath), Is.False);
+                    });
+                }
             }
             finally
             {

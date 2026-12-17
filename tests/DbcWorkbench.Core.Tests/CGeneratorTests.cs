@@ -381,8 +381,10 @@ namespace DbcWorkbench.Core.Test
                 File.WriteAllText(Path.Combine(dir, "generated.h"), header, new System.Text.UTF8Encoding(false));
                 File.WriteAllText(Path.Combine(dir, "main.c"), "#include \"generated.h\"\n" + main,
                     new System.Text.UTF8Encoding(false));
-                Run(gcc, "-std=c11 -Wall -Wextra -Werror main.c -o generated.exe", dir);
-                Run(Path.Combine(dir, "generated.exe"), "", dir);
+                string outputName = OperatingSystem.IsWindows() ? "generated.exe" : "generated";
+                string mathLibFlag = OperatingSystem.IsWindows() ? string.Empty : " -lm";
+                Run(gcc, $"-std=c11 -Wall -Wextra -Werror main.c -o {outputName}{mathLibFlag}", dir);
+                Run(Path.Combine(dir, outputName), "", dir);
             }
             finally
             {
@@ -413,19 +415,23 @@ namespace DbcWorkbench.Core.Test
             string? configured = Environment.GetEnvironmentVariable("DBC_WORKBENCH_GCC");
             if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured)) return configured;
 
-            const string localDefault = @"D:\Application\msys64\ucrt64\bin\gcc.exe";
-            if (File.Exists(localDefault)) return localDefault;
+            if (OperatingSystem.IsWindows())
+            {
+                const string localDefault = @"D:\Application\msys64\ucrt64\bin\gcc.exe";
+                if (File.Exists(localDefault)) return localDefault;
+            }
 
+            string executableName = OperatingSystem.IsWindows() ? "gcc.exe" : "gcc";
             string? path = Environment.GetEnvironmentVariable("PATH");
             foreach (string directory in (path ?? string.Empty).Split(Path.PathSeparator))
             {
                 if (string.IsNullOrWhiteSpace(directory)) continue;
-                string candidate = Path.Combine(directory.Trim(), "gcc.exe");
+                string candidate = Path.Combine(directory.Trim(), executableName);
                 if (File.Exists(candidate)) return candidate;
             }
 
             throw new AssertionException(
-                "GCC not found. Set DBC_WORKBENCH_GCC or add gcc.exe to PATH for C code-generation tests.");
+                "GCC not found. Set DBC_WORKBENCH_GCC or add gcc to PATH for C code-generation tests.");
         }
     }
 }

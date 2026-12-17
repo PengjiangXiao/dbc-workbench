@@ -389,10 +389,39 @@ namespace EasyDbc.Generators
                     }
                     else
                     {
-                        _sheet.AutoSizeColumn(value.ColumnIndex); // Set default column width
+                        _sheet.SetColumnWidth(value.ColumnIndex, EstimateColumnWidth(value.ColumnIndex));
                     }
                 }
             }
+        }
+
+        private int EstimateColumnWidth(int columnIndex)
+        {
+            int widest = 0;
+            for (int rowIndex = 0; rowIndex < table_row_count; rowIndex++)
+            {
+                string cellValue = table[rowIndex, columnIndex];
+                if (string.IsNullOrEmpty(cellValue)) continue;
+
+                int currentLine = 0;
+                int widestLine = 0;
+                foreach (char character in cellValue)
+                {
+                    if (character == '\r') continue;
+                    if (character == '\n')
+                    {
+                        widestLine = Math.Max(widestLine, currentLine);
+                        currentLine = 0;
+                        continue;
+                    }
+
+                    currentLine += character > 0x7F ? 2 : 1;
+                }
+
+                widest = Math.Max(widest, Math.Max(widestLine, currentLine));
+            }
+
+            return Math.Clamp(widest + 2, 8, 60) * 256;
         }
 
         private void WriteTableToExcel(string sheetName)

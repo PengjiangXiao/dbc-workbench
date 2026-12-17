@@ -182,7 +182,7 @@ namespace DbcWorkbench.Core.Test
             {
                 string headerPath = Path.Combine(tempDir, "cross.h");
                 string cSourcePath = Path.Combine(tempDir, "main.c");
-                string exePath = Path.Combine(tempDir, "cross.exe");
+                string exePath = Path.Combine(tempDir, OperatingSystem.IsWindows() ? "cross.exe" : "cross");
 
                 File.WriteAllText(headerPath, CGenerator.Generate(dbc, "cross", includePhysical: true));
                 File.WriteAllText(cSourcePath, """
@@ -204,7 +204,7 @@ namespace DbcWorkbench.Core.Test
                 using var compile = Process.Start(new ProcessStartInfo
                 {
                     FileName = gcc,
-                    Arguments = $"-std=c11 -Wall -Wextra -Werror \"{cSourcePath}\" -o \"{exePath}\"",
+                    Arguments = $"-std=c11 -Wall -Wextra -Werror \"{cSourcePath}\" -o \"{exePath}\"{(OperatingSystem.IsWindows() ? string.Empty : " -lm")}",
                     RedirectStandardError = true,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -236,8 +236,21 @@ namespace DbcWorkbench.Core.Test
         {
             string? env = Environment.GetEnvironmentVariable("DBC_WORKBENCH_GCC");
             if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return env;
-            const string defaultMsys = @"D:\Application\msys64\ucrt64\bin\gcc.exe";
-            if (File.Exists(defaultMsys)) return defaultMsys;
+            if (OperatingSystem.IsWindows())
+            {
+                const string defaultMsys = @"D:\Application\msys64\ucrt64\bin\gcc.exe";
+                if (File.Exists(defaultMsys)) return defaultMsys;
+            }
+
+            string executableName = OperatingSystem.IsWindows() ? "gcc.exe" : "gcc";
+            string? path = Environment.GetEnvironmentVariable("PATH");
+            foreach (string directory in (path ?? string.Empty).Split(Path.PathSeparator))
+            {
+                if (string.IsNullOrWhiteSpace(directory)) continue;
+                string candidate = Path.Combine(directory.Trim(), executableName);
+                if (File.Exists(candidate)) return candidate;
+            }
+
             return null;
         }
     }
