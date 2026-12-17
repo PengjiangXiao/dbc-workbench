@@ -432,22 +432,42 @@ public class FileConversionServiceTests
             new[] { Node("ECU") },
             new[] { Msg(0x123, "Status", signals: new[] { Sig("State") }) });
         new MaintenanceService().ExportExcel(source, excelPath);
-        File.WriteAllText(dbcPath, sentinel);
 
         try
         {
-            using (var targetLock = new FileStream(dbcPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            if (OperatingSystem.IsWindows())
             {
+                File.WriteAllText(dbcPath, sentinel);
+                using (var targetLock = new FileStream(dbcPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    Exception exception = Assert.Catch<Exception>(() =>
+                        new FileConversionService().ConvertExcelToDbc(excelPath, dbcPath))!;
+                    Assert.That(exception, Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+                }
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(File.ReadAllText(dbcPath), Is.EqualTo(sentinel));
+                    Assert.That(Directory.EnumerateFiles(directory, ".existing.*.tmp.dbc"), Is.Empty);
+                });
+            }
+            else
+            {
+                Directory.CreateDirectory(dbcPath);
+                string nestedSentinel = Path.Combine(dbcPath, "sentinel.txt");
+                File.WriteAllText(nestedSentinel, sentinel);
+
                 Exception exception = Assert.Catch<Exception>(() =>
                     new FileConversionService().ConvertExcelToDbc(excelPath, dbcPath))!;
                 Assert.That(exception, Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
-            }
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(File.ReadAllText(dbcPath), Is.EqualTo(sentinel));
-                Assert.That(Directory.EnumerateFiles(directory, ".existing.*.tmp.dbc"), Is.Empty);
-            });
+                Assert.Multiple(() =>
+                {
+                    Assert.That(Directory.Exists(dbcPath), Is.True);
+                    Assert.That(File.ReadAllText(nestedSentinel), Is.EqualTo(sentinel));
+                    Assert.That(Directory.EnumerateFiles(directory, ".existing.*.tmp.dbc"), Is.Empty);
+                });
+            }
         }
         finally
         {
