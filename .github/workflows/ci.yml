@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  core-cli-linux:
+    name: Core & CLI (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Core & CLI
+        run: |
+          dotnet build src/DbcWorkbench.Core/DbcWorkbench.Core.csproj -c Release
+          dotnet build src/DbcWorkbench.Cli/DbcWorkbench.Cli.csproj -c Release
+
+      - name: Run Core & CLI Tests
+        run: dotnet test tests/DbcWorkbench.Core.Tests/DbcWorkbench.Core.Tests.csproj -c Release --verbosity minimal
+
+      - name: Publish self-contained linux-x64 CLI
+        run: dotnet publish src/DbcWorkbench.Cli/DbcWorkbench.Cli.csproj -c Release -r linux-x64 --self-contained true --output artifacts/cli-linux-x64 --nologo -p:PublishSingleFile=false
+
+  windows-desktop-and-cli:
+    name: Desktop WPF & Full Suite (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build Solution
+        shell: pwsh
+        run: dotnet build DBCWorkbench.sln -c Release -m:1
+
+      - name: Run Core & CLI Tests
+        shell: pwsh
+        run: dotnet test tests/DbcWorkbench.Core.Tests/DbcWorkbench.Core.Tests.csproj -c Release --no-build -m:1 --verbosity minimal
+
+      - name: Run WPF App Tests
+        shell: pwsh
+        # GitHub Actions windows-latest runner has a 1024x768 desktop that clamps 1440x900 WindowStartupTests
+        run: dotnet test tests/DbcWorkbench.App.Tests/DbcWorkbench.App.Tests.csproj -c Release --no-build -m:1 --filter "FullyQualifiedName!~WindowStartupTests" --verbosity minimal

@@ -30,10 +30,12 @@
 - **统一 46px 顶部命令栏与 `Ctrl+K` 全局检索**：集成文件与未保存状态点、实时 DRC 状态徽章（点击一键体检当前文档）、深浅主题切换与跨页面/报文/ID/PGN/信号瞬时跳转弹窗。
 - **可折叠分组侧边栏**：保留全部 11 个工作流入口并分为 4 组，收起后切换为图标 + 2~3 字简称窄轨，无裁切重叠。
 
-### 验证与安装包记录
+### 验证与分发包记录
 - Release 全量编译（`scripts/build.ps1 -Configuration Release`）：**0 警告，0 错误**。
 - 自动化测试（`scripts/test.ps1 -Configuration Release`）：`DbcWorkbench.Core.Tests` **383/383 通过**，`DbcWorkbench.App.Tests` **63/63 通过**。
 - 端到端冒烟（`scripts/smoke.ps1 -Configuration Release`）：**通过（退出码 0）**。
-- Windows 安装包（`DBC-Workbench-Setup-x64.exe`，self-contained `win-x64`）：
-  - 大小：`87,837,061 bytes`
-  - SHA-256：`21AD5D303339EC3A21C5AD3369AFF13A36667020DE86921D3B0E9301E5508D3C`
+- GitHub Actions CI（`.github/workflows/ci.yml`）：支持 `ubuntu-latest`（Core/CLI + Linux 发布）与 `windows-latest`（全量构建与测试）。
+- 分发产物校验：
+  - `DBC-Workbench-Setup-x64.exe`：`87,842,970` bytes · SHA-256 `E0DF984549EF85FDA95923B4771E6DEAFEBC75272863CE98684535CA1C15D3D4`
+  - `DBC-Workbench-win-x64-portable.zip`：`118,541,790` bytes · SHA-256 `5C01CE8043F22AFA718303C67C834F5083408BA3921B533EFB0C4EDA7AC5E830`
+  - `DBC-Workbench-cli-linux-x64.tar.gz`：`40,685,625` bytes · SHA-256 `63A6E45A5EC91570219141827B52F284FDA7AB0E1E5D4BADD8FD3F731A0898FD`

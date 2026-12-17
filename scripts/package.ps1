@@ -11,6 +11,9 @@ $publishRoot = Join-Path $artifactsRoot 'publish\win-x64'
 $cliPublishRoot = Join-Path $publishRoot 'cli'
 $installerOutputRoot = Join-Path $artifactsRoot 'installer'
 $installerPath = Join-Path $installerOutputRoot 'DBC-Workbench-Setup-x64.exe'
+$portableZipPath = Join-Path $installerOutputRoot 'DBC-Workbench-win-x64-portable.zip'
+$linuxCliPublishRoot = Join-Path $artifactsRoot 'publish\cli-linux-x64'
+$linuxCliTarPath = Join-Path $installerOutputRoot 'DBC-Workbench-cli-linux-x64.tar.gz'
 $appProject = Join-Path $repoRoot 'src\DbcWorkbench.App\DbcWorkbench.App.csproj'
 $cliProject = Join-Path $repoRoot 'src\DbcWorkbench.Cli\DbcWorkbench.Cli.csproj'
 $smokeScript = Join-Path $PSScriptRoot 'smoke.ps1'
@@ -222,8 +225,48 @@ if ($installer.Length -le 0) {
 }
 $installerHash = Get-FileHash -Algorithm SHA256 -LiteralPath $installerPath
 
+# Portable green zip (win-x64) for corporate IT-locked PCs
+$portableStageRoot = Join-Path $artifactsRoot 'publish\portable-stage'
+Remove-PackageDirectory -Path $portableStageRoot
+Copy-Item -Path (Join-Path $publishRoot '*') -Destination $portableStageRoot -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $portableStageRoot -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $portableStageRoot -Force
+Copy-Item -Path (Join-Path $repoRoot 'licenses') -Destination (Join-Path $portableStageRoot 'licenses') -Recurse -Force
+Compress-Archive -Path (Join-Path $portableStageRoot '*') -DestinationPath $portableZipPath -Force
+$portableZip = Get-Item -LiteralPath $portableZipPath
+$portableZipHash = Get-FileHash -Algorithm SHA256 -LiteralPath $portableZipPath
+
+# Cross-platform self-contained linux-x64 CLI for CI/CD pipelines
+Remove-PackageDirectory -Path $linuxCliPublishRoot
+Invoke-Checked -FilePath $dotnet -FailureMessage 'DBC Workbench Linux CLI publish failed' -Arguments @(
+    'publish', $cliProject,
+    '--configuration', 'Release',
+    '--runtime', 'linux-x64',
+    '--self-contained', 'true',
+    '--output', $linuxCliPublishRoot,
+    '--nologo',
+    '-p:PublishSingleFile=false'
+)
+Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $linuxCliPublishRoot -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $linuxCliPublishRoot -Force
+$tarExe = Get-Command 'tar.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $tarExe) { $tarExe = 'tar' }
+Invoke-Checked -FilePath $tarExe -FailureMessage 'Linux CLI tarball creation failed' -Arguments @(
+    '-czf', $linuxCliTarPath,
+    '-C', $linuxCliPublishRoot,
+    '.'
+)
+$linuxCliTar = Get-Item -LiteralPath $linuxCliTarPath
+$linuxCliTarHash = Get-FileHash -Algorithm SHA256 -LiteralPath $linuxCliTarPath
+
 Write-Host ''
 Write-Host 'DBC Workbench package completed.'
 Write-Host "Installer: $($installer.FullName)"
 Write-Host "SizeBytes: $($installer.Length)"
 Write-Host "SHA256: $($installerHash.Hash)"
+Write-Host "PortableZip: $($portableZip.FullName)"
+Write-Host "PortableSizeBytes: $($portableZip.Length)"
+Write-Host "PortableSHA256: $($portableZipHash.Hash)"
+Write-Host "LinuxCliTar: $($linuxCliTar.FullName)"
+Write-Host "LinuxCliSizeBytes: $($linuxCliTar.Length)"
+Write-Host "LinuxCliSHA256: $($linuxCliTarHash.Hash)"
