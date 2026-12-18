@@ -48,9 +48,9 @@ Confidential OEM communication matrices cannot be uploaded to random online DBC 
 
 | Package | Target Use Case | Size | SHA-256 |
 | --- | --- | --- | --- |
-| [**`DBC-Workbench-win-x64-portable.zip`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | **Recommended for corporate IT-locked PCs** — unzip & run `DBCWorkbench.exe` | `118,541,790` B | `5C01CE8043F22AFA718303C67C834F5083408BA3921B533EFB0C4EDA7AC5E830` |
-| [**`DBC-Workbench-Setup-x64.exe`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Standard Windows user-level installer (Start menu + optional desktop shortcut) | `87,842,970` B | `E0DF984549EF85FDA95923B4771E6DEAFEBC75272863CE98684535CA1C15D3D4` |
-| [**`DBC-Workbench-cli-linux-x64.tar.gz`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Self-contained Linux x64 CLI for GitHub Actions / GitLab CI DBC gates | `40,685,625` B | `63A6E45A5EC91570219141827B52F284FDA7AB0E1E5D4BADD8FD3F731A0898FD` |
+| [**`DBC-Workbench-win-x64-portable.zip`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | **Recommended for corporate IT-locked PCs** — unzip & run `DBCWorkbench.exe` | `118,542,081` B | `D5177B8462A49B71D6DFC212F4997EB2D437240866F1A428EEB6ACEDA1033260` |
+| [**`DBC-Workbench-Setup-x64.exe`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Standard Windows user-level installer (Start menu + optional desktop shortcut) | `87,839,393` B | `4BF9938CD6CC7A00D1B6A9EAB0BF2709C8444681496303D129436E604936E9C9` |
+| [**`DBC-Workbench-cli-linux-x64.tar.gz`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Self-contained Linux x64 CLI for GitHub Actions / GitLab CI DBC gates | `40,685,240` B | `DD8C36AD726A354E64E1A8B1DDD559FDA62326B204039704941C040CB672983B` |
 
 *(Note: The Windows `.exe` installer is currently unsigned, so Windows SmartScreen may show "Unknown publisher". Verify the SHA-256 checksum above or use the Portable Zip directly.)*
 

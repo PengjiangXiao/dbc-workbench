@@ -48,9 +48,9 @@
 
 | 分发包 | 适用场景 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| [**`DBC-Workbench-win-x64-portable.zip`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | **车企内网首选（免安装绿色版）** —— 解压直接运行 `DBCWorkbench.exe` | `118,541,790` B | `5C01CE8043F22AFA718303C67C834F5083408BA3921B533EFB0C4EDA7AC5E830` |
-| [**`DBC-Workbench-Setup-x64.exe`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | 标准 Windows 用户级安装器（开始菜单 + 可选桌面快捷方式） | `87,842,970` B | `E0DF984549EF85FDA95923B4771E6DEAFEBC75272863CE98684535CA1C15D3D4` |
-| [**`DBC-Workbench-cli-linux-x64.tar.gz`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Linux x64 独立命令行包，用于 GitLab CI / GitHub Actions 流水线门禁 | `40,685,625` B | `63A6E45A5EC91570219141827B52F284FDA7AB0E1E5D4BADD8FD3F731A0898FD` |
+| [**`DBC-Workbench-win-x64-portable.zip`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | **车企内网首选（免安装绿色版）** —— 解压直接运行 `DBCWorkbench.exe` | `118,542,081` B | `D5177B8462A49B71D6DFC212F4997EB2D437240866F1A428EEB6ACEDA1033260` |
+| [**`DBC-Workbench-Setup-x64.exe`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | 标准 Windows 用户级安装器（开始菜单 + 可选桌面快捷方式） | `87,839,393` B | `4BF9938CD6CC7A00D1B6A9EAB0BF2709C8444681496303D129436E604936E9C9` |
+| [**`DBC-Workbench-cli-linux-x64.tar.gz`**](https://github.com/PengjiangXiao/dbc-workbench/releases/tag/v2.0.0) | Linux x64 独立命令行包，用于 GitLab CI / GitHub Actions 流水线门禁 | `40,685,240` B | `DD8C36AD726A354E64E1A8B1DDD559FDA62326B204039704941C040CB672983B` |
 
 *（注：当前 Windows `.exe` 安装器尚未购买代码签名证书，SmartScreen 可能提示“未知发布者”；可通过上方 SHA-256 核验，或直接使用绿色便携包。）*
 
